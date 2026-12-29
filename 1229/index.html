@@ -365,6 +365,22 @@
           </button>
         </div>
       </div>
+      <!-- Common Month Selector -->
+      <div class="mt-2.5 flex items-center justify-between gap-2 bg-[#F2F4F6]/90 rounded-2xl p-1">
+        <div class="flex items-center gap-1 flex-1 min-w-0">
+          <button id="btnPrevMonth" type="button" class="w-8 h-8 rounded-xl bg-white hover:bg-gray-50 text-[#4E5968] flex items-center justify-center shadow-sm shrink-0 transition" aria-label="이전 달">
+            <i data-lucide="chevron-left" class="w-4 h-4"></i>
+          </button>
+          <button id="btnMonthDisplay" type="button" class="flex-1 min-w-0 h-8 rounded-xl bg-white/70 hover:bg-white text-[13.5px] font-extrabold text-[#191F28] tabular-nums flex items-center justify-center gap-1.5 px-2 transition" title="클릭 시 이번 달로 이동">
+            <i data-lucide="calendar" class="w-3.5 h-3.5 text-[#3182F6] shrink-0"></i>
+            <span id="monthPickerText" class="truncate">2026-12</span>
+          </button>
+          <button id="btnNextMonth" type="button" class="w-8 h-8 rounded-xl bg-white hover:bg-gray-50 text-[#4E5968] flex items-center justify-center shadow-sm shrink-0 transition" aria-label="다음 달">
+            <i data-lucide="chevron-right" class="w-4 h-4"></i>
+          </button>
+        </div>
+        <button id="btnToggleAllMonth" type="button" class="h-8 px-3 rounded-xl text-[12px] font-bold shrink-0 transition bg-white text-[#6B7684] border border-gray-200">전체</button>
+      </div>
     </header>
 
     <!-- Main Scroll Area -->
@@ -563,6 +579,7 @@
 
     let ui = {
       tab: 'home',
+      selectedMonth: CURRENT_MONTH,
       orderSubTab: 'mold',
       orderFilter: 'all',
       inoutSubTab: 'in',
@@ -572,6 +589,22 @@
       invSearch: '',
       invShowZero: false
     };
+
+    function shiftMonth(ym, delta) {
+      const base = (!ym || ym === 'all' || !/^\d{4}-\d{2}$/.test(ym)) ? CURRENT_MONTH : ym;
+      const [y, m] = base.split('-').map(Number);
+      const d = new Date(y, m - 1 + delta, 1);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    }
+    function matchMonth(dateStr) {
+      if (ui.selectedMonth === 'all') return true;
+      const d = String(dateStr || '').trim();
+      if (!d) return ui.selectedMonth === CURRENT_MONTH;
+      return d.startsWith(ui.selectedMonth);
+    }
+    function monthLabelText() {
+      return ui.selectedMonth === 'all' ? '전체 기간' : ui.selectedMonth;
+    }
 
     let ocrState = {
       step: 'setup',
@@ -796,7 +829,17 @@
         b.className = 'badge badge-gray !text-[10.5px] !py-0.5 !px-1.5';
         b.textContent = '설정 필요';
       }
-      document.getElementById('monthLabel').textContent = `${CURRENT_MONTH} 기준`;
+      const ml = monthLabelText();
+      document.getElementById('monthLabel').textContent = `${ml} 기준`;
+      const mpt = document.getElementById('monthPickerText');
+      if (mpt) mpt.textContent = ml;
+      const allBtn = document.getElementById('btnToggleAllMonth');
+      if (allBtn) {
+        const isAll = ui.selectedMonth === 'all';
+        allBtn.className = isAll
+          ? 'h-8 px-3 rounded-xl text-[12px] font-bold shrink-0 transition bg-[#3182F6] text-white border border-[#3182F6]'
+          : 'h-8 px-3 rounded-xl text-[12px] font-bold shrink-0 transition bg-white text-[#6B7684] border border-gray-200 hover:bg-gray-50';
+      }
     }
 
     function openSheet(id) { document.getElementById(id).classList.add('open'); }
@@ -809,25 +852,26 @@
     function computeKpis() {
       const catStats = ORDER_CATEGORIES.map((c) => {
         const list = state.orders[c.key] || [];
-        const monthly = list.filter((o) => !o.date || o.date.startsWith(CURRENT_MONTH));
+        const monthly = list.filter((o) => matchMonth(o.date));
         const supply = monthly.reduce((a, o) => a + orderSupplyAmount(o), 0);
         const vat = Math.round(supply * 0.1);
         const total = supply + vat;
-        const pendingCount = list.filter((o) => !o.completedDate).length;
+        const pendingCount = monthly.filter((o) => !o.completedDate).length;
         return { ...c, count: monthly.length, pendingCount, supply, vat, total };
       });
       const supplySum = catStats.reduce((a, b) => a + b.supply, 0);
       const vatSum = Math.round(supplySum * 0.1);
       const totalSum = supplySum + vatSum;
 
-      const allOrders = ORDER_CATEGORIES.flatMap((c) => (state.orders[c.key] || []).map((order) => ({ order, catKey: c.key })));
+      const allOrders = ORDER_CATEGORIES.flatMap((c) => (state.orders[c.key] || []).filter((o) => matchMonth(o.date)).map((order) => ({ order, catKey: c.key })));
       const pendingTotal = allOrders.filter((x) => !x.order.completedDate).length;
       const overdueOrders = allOrders.filter((x) => isOverdue(x.order));
+      const pendingOnlyOrders = allOrders.filter((x) => !x.order.completedDate && !isOverdue(x.order));
       const billingOrders = allOrders.filter((x) => needsBilling(x.order));
-      const pendingEcount = state.outbounds.filter((o) => !o.ecountDone);
-      const lowStockRows = state.inventory.filter((r) => Number(r.currentQty) <= 0);
+      const pendingEcount = state.outbounds.filter((o) => matchMonth(o.date) && !o.ecountDone);
+      const lowStockRows = computeInventoryEnriched().filter((r) => Number(r.endQty) <= 0);
 
-      return { catStats, supplySum, vatSum, totalSum, pendingTotal, overdueOrders, billingOrders, pendingEcount, lowStockRows };
+      return { catStats, supplySum, vatSum, totalSum, pendingTotal, overdueOrders, pendingOnlyOrders, billingOrders, pendingEcount, lowStockRows };
     }
 
     // =========================================================================
@@ -890,6 +934,11 @@
         sub: `${ORDER_CAT_MAP[catKey].label} · 예정 ${(order.expectedDate || '').slice(5)}`,
         act: 'jump-order', subTab: catKey, filter: 'overdue'
       }));
+      kpi.pendingOnlyOrders.forEach(({ order, catKey }) => urgent.push({
+        badge: '미입고', cls: 'badge-blue', title: order.item,
+        sub: `${ORDER_CAT_MAP[catKey].label} · ${order.expectedDate ? '예정 ' + order.expectedDate.slice(5) : '예정일 미정'}`,
+        act: 'jump-order', subTab: catKey, filter: 'pending'
+      }));
       kpi.billingOrders.forEach(({ order, catKey }) => urgent.push({
         badge: '청구필요', cls: 'badge-amber', title: order.item,
         sub: `${ORDER_CAT_MAP[catKey].label} · ${won(orderSupplyAmount(order))}`,
@@ -906,7 +955,7 @@
           ${renderSetupBanner()}
           <div class="card p-4 bg-gradient-to-br from-[#3182F6] via-[#2574EE] to-[#1B64DA] text-white border-0 shadow-lg shadow-blue-500/25">
             <div class="flex items-center justify-between gap-2">
-              <span class="text-[12.5px] font-semibold text-blue-100">${CURRENT_MONTH} 통합 합계 (총 구매금액)</span>
+              <span class="text-[12.5px] font-semibold text-blue-100">${monthLabelText()} 통합 합계 (총 구매금액)</span>
               <button data-home-action="go-orders" class="text-[11.5px] font-bold bg-white/15 hover:bg-white/25 px-2.5 py-1 rounded-full transition">주문 전체</button>
             </div>
             <div class="text-[30px] font-extrabold tracking-tight mt-1 tabular-nums leading-tight">${won(kpi.totalSum)}</div>
@@ -999,35 +1048,48 @@
       `;
     }
 
+    function getOrderEntriesForSubTab(subTab) {
+      if (subTab === 'all') {
+        return ORDER_CATEGORIES.flatMap((c) =>
+          (state.orders[c.key] || []).filter((o) => matchMonth(o.date)).map((order) => ({ order, catKey: c.key }))
+        );
+      }
+      return (state.orders[subTab] || []).filter((o) => matchMonth(o.date)).map((order) => ({ order, catKey: subTab }));
+    }
+
     function renderOrders() {
       const cat = ui.orderSubTab;
-      const isMold = cat === 'mold';
-      const baseList = state.orders[cat] || [];
+      const allCount = ORDER_CATEGORIES.reduce((sum, c) => sum + (state.orders[c.key] || []).filter((o) => matchMonth(o.date)).length, 0);
+      const baseEntries = getOrderEntriesForSubTab(cat);
       const counts = {
-        all: baseList.length,
-        pending: baseList.filter((o) => !o.completedDate).length,
-        overdue: baseList.filter(isOverdue).length,
-        billing: baseList.filter(needsBilling).length,
-        done: baseList.filter((o) => Boolean(o.completedDate)).length
+        all: baseEntries.length,
+        pending: baseEntries.filter((x) => !x.order.completedDate).length,
+        overdue: baseEntries.filter((x) => isOverdue(x.order)).length,
+        billing: baseEntries.filter((x) => needsBilling(x.order)).length,
+        done: baseEntries.filter((x) => Boolean(x.order.completedDate)).length
       };
-      const items = baseList
-        .filter((o) => {
+      const items = baseEntries
+        .filter(({ order: o }) => {
           if (ui.orderFilter === 'pending') return !o.completedDate;
           if (ui.orderFilter === 'overdue') return isOverdue(o);
           if (ui.orderFilter === 'billing') return needsBilling(o);
           if (ui.orderFilter === 'done') return Boolean(o.completedDate);
           return true;
         })
-        .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+        .sort((a, b) => (b.order.date || '').localeCompare(a.order.date || ''));
 
       return `
         <div class="space-y-3">
           <div class="chip-scroll-row">
+            <button data-order-sub="all" class="chip chip-blue ${cat === 'all' ? 'active' : ''} flex items-center gap-1.5 !py-2 !px-3.5">
+              <span>전체</span>
+              <span class="text-[11.5px] font-extrabold ${cat === 'all' ? 'text-blue-100' : 'text-[#8B95A1]'}">${allCount}</span>
+            </button>
             ${ORDER_CATEGORIES.map((c) => {
               const active = cat === c.key;
               return `<button data-order-sub="${c.key}" class="chip chip-blue ${active ? 'active' : ''} flex items-center gap-1.5 !py-2 !px-3.5">
                 <span>${c.pill}</span>
-                <span class="text-[11.5px] font-extrabold ${active ? 'text-blue-100' : 'text-[#8B95A1]'}">${(state.orders[c.key] || []).length}</span>
+                <span class="text-[11.5px] font-extrabold ${active ? 'text-blue-100' : 'text-[#8B95A1]'}">${(state.orders[c.key] || []).filter((o) => matchMonth(o.date)).length}</span>
               </button>`;
             }).join('')}
           </div>
@@ -1041,28 +1103,29 @@
           <div class="space-y-2.5">
             ${items.length === 0 ? `
               <div class="card p-8 text-center">
-                <div class="text-[14px] font-bold text-[#4E5968]">등록된 2027 내역이 없습니다</div>
+                <div class="text-[14px] font-bold text-[#4E5968]">${monthLabelText()} 등록 내역이 없습니다</div>
                 <div class="text-[12px] text-[#8B95A1] mt-1">우측 하단 등록 버튼으로 첫 내역을 추가해 보세요</div>
               </div>
-            ` : items.map((o) => {
+            ` : items.map(({ order: o, catKey }) => {
+              const isMold = catKey === 'mold';
               const overdue = isOverdue(o);
               const billing = needsBilling(o);
               const lineAmt = (Number(o.qty) || 0) * (Number(o.unitPrice) || 0);
               const totalAmt = orderSupplyAmount(o);
               return `
-                <div class="card card-press p-4" data-edit-type="${cat}" data-edit-row="${o.row}">
+                <div class="card card-press p-4" data-edit-type="${catKey}" data-edit-row="${o.row}">
                   <div class="flex items-start justify-between gap-2">
                     <div class="min-w-0 flex-1">
                       <div class="flex items-center flex-wrap gap-1.5 mb-1.5">
                         <span class="text-[11.5px] font-semibold text-[#8B95A1] tabular-nums">${esc(o.date)}</span>
-                        <span class="badge badge-gray !text-[10.5px] !py-0.5 !px-1.5">${esc(o.vendor || ORDER_CAT_MAP[cat].label)}</span>
+                        <span class="badge badge-gray !text-[10.5px] !py-0.5 !px-1.5">${esc(o.vendor || ORDER_CAT_MAP[catKey].label)}</span>
                         ${o.completedDate ? `<span class="badge badge-green !text-[10.5px] !py-0.5 !px-1.5">입고완료</span>` : overdue ? `<span class="badge badge-red !text-[10.5px] !py-0.5 !px-1.5">입고지연</span>` : `<span class="badge badge-blue !text-[10.5px] !py-0.5 !px-1.5">미입고</span>`}
                         ${o.heatTreat ? `<span class="badge badge-purple !text-[10.5px] !py-0.5 !px-1.5">열처리</span>` : ''}
                         ${billing ? `<span class="badge badge-amber !text-[10.5px] !py-0.5 !px-1.5">청구필요</span>` : ''}
                       </div>
                       <h3 class="text-[15px] font-extrabold text-[#191F28] leading-snug">${esc(o.item)}</h3>
                     </div>
-                    <button class="text-[12px] font-bold text-[#3182F6] bg-[#E8F3FF] px-2.5 py-1 rounded-lg shrink-0" data-edit-type="${cat}" data-edit-row="${o.row}">수정</button>
+                    <button class="text-[12px] font-bold text-[#3182F6] bg-[#E8F3FF] px-2.5 py-1 rounded-lg shrink-0" data-edit-type="${catKey}" data-edit-row="${o.row}">수정</button>
                   </div>
                   <div class="mt-3 bg-[#F9FAFB] rounded-xl p-2.5 text-[12.5px] tabular-nums space-y-1">
                     <div class="flex items-center justify-between">
@@ -1096,20 +1159,20 @@
 
     function updateClosingBar() {
       const cat = ui.orderSubTab;
-      const list = (state.orders[cat] || []).filter((o) => !o.date || o.date.startsWith(CURRENT_MONTH));
+      const list = getOrderEntriesForSubTab(cat).map((x) => x.order);
       const supply = list.reduce((a, o) => a + orderSupplyAmount(o), 0);
       const vat = Math.round(supply * 0.1);
-      document.getElementById('closingLabel').textContent = `${CURRENT_MONTH} ${ORDER_CAT_MAP[cat].label} 마감 합계`;
+      document.getElementById('closingLabel').textContent = `${monthLabelText()} ${cat === 'all' ? '전체 거래처' : ORDER_CAT_MAP[cat].label} 마감 합계`;
       document.getElementById('closingCount').textContent = `${list.length}건`;
       document.getElementById('closingSupply').textContent = won(supply);
       document.getElementById('closingVat').textContent = won(vat);
       document.getElementById('closingTotal').textContent = won(supply + vat);
     }
 
-    function renderInOutResultsHtml() {
-      const isIn = ui.inoutSubTab === 'in';
+    function getFilteredInOut() {
       const iq = ui.inoutSearch.trim().toLowerCase();
       const matchInOut = (r) => {
+        if (!matchMonth(r.date)) return false;
         if (!iq) return true;
         return [r.vendor, r.item, r.note, r.destination, r.date].some((v) => String(v || '').toLowerCase().includes(iq));
       };
@@ -1117,6 +1180,40 @@
       let outList = [...state.outbounds].filter(matchInOut).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
       if (ui.outEcountFilter === 'pending') outList = outList.filter((o) => !o.ecountDone);
       if (ui.outEcountFilter === 'done') outList = outList.filter((o) => o.ecountDone);
+      return { inList, outList, iq };
+    }
+
+    function renderInOutSummaryHtml(filteredOverride) {
+      const { inList, outList, iq } = filteredOverride || getFilteredInOut();
+      const inQty = inList.reduce((a, r) => a + (Number(r.qty) || 0), 0);
+      const outQty = outList.reduce((a, r) => a + (Number(r.qty) || 0), 0);
+      const diff = inQty - outQty;
+      const scopeLabel = `${monthLabelText()}${iq ? ' · 검색 반영' : ''}`;
+      return `
+        <div class="flex items-center justify-between text-[11px] font-semibold text-[#6B7684] mb-1.5">
+          <span>${esc(scopeLabel)} 입출고 합계</span>
+          <span class="tabular-nums">입고 ${inList.length}건 · 출고 ${outList.length}건</span>
+        </div>
+        <div class="grid grid-cols-3 gap-1.5 text-center tabular-nums">
+          <div class="bg-[#F4F8FF] rounded-xl py-1.5 px-1">
+            <div class="text-[10.5px] text-[#6B7684]">총 입고</div>
+            <div class="text-[13.5px] font-extrabold text-[#3182F6]">+${fmt(inQty)}</div>
+          </div>
+          <div class="bg-[#FFF5F5] rounded-xl py-1.5 px-1">
+            <div class="text-[10.5px] text-[#6B7684]">총 출고</div>
+            <div class="text-[13.5px] font-extrabold text-[#F04452]">-${fmt(outQty)}</div>
+          </div>
+          <div class="bg-[#F2F4F6] rounded-xl py-1.5 px-1">
+            <div class="text-[10.5px] text-[#6B7684]">순변동</div>
+            <div class="text-[13.5px] font-extrabold ${diff >= 0 ? 'text-[#191F28]' : 'text-[#F04452]'}">${diff > 0 ? '+' : ''}${fmt(diff)}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderInOutResultsHtml(filteredOverride) {
+      const isIn = ui.inoutSubTab === 'in';
+      const { inList, outList, iq } = filteredOverride || getFilteredInOut();
 
       if (isIn) {
         if (inList.length === 0) return `<div class="card p-8 text-center text-[13.5px] text-[#8B95A1]">${iq ? '검색 결과가 없습니다' : '입고 내역이 없습니다'}</div>`;
@@ -1192,9 +1289,12 @@
     }
 
     function updateInOutResultsOnly() {
+      const filtered = getFilteredInOut();
+      const summaryEl = document.getElementById('inoutSummaryCard');
+      if (summaryEl) summaryEl.innerHTML = renderInOutSummaryHtml(filtered);
       const wrap = document.getElementById('inoutResultsContainer');
       if (!wrap) return;
-      wrap.innerHTML = renderInOutResultsHtml();
+      wrap.innerHTML = renderInOutResultsHtml(filtered);
       bindInOutResultEvents(wrap);
       const clearBtn = document.getElementById('btnClearInOutSearch');
       if (clearBtn) clearBtn.classList.toggle('hidden', !ui.inoutSearch);
@@ -1203,13 +1303,19 @@
 
     function renderInOut() {
       const isIn = ui.inoutSubTab === 'in';
-      const pendingOut = state.outbounds.filter((o) => !o.ecountDone).length;
+      const monthIns = state.inbounds.filter((r) => matchMonth(r.date));
+      const monthOuts = state.outbounds.filter((r) => matchMonth(r.date));
+      const pendingOut = monthOuts.filter((o) => !o.ecountDone).length;
+      const filtered = getFilteredInOut();
 
       return `
         <div class="space-y-3">
           <div class="bg-[#E5E8EB]/80 p-1 rounded-2xl grid grid-cols-2 gap-1">
-            <button data-inout-sub="in" class="py-2 rounded-xl text-[13.5px] font-bold transition ${isIn ? 'bg-white text-[#191F28] shadow-sm' : 'text-[#6B7684]'}">입고 (${state.inbounds.length})</button>
-            <button data-inout-sub="out" class="py-2 rounded-xl text-[13.5px] font-bold transition ${!isIn ? 'bg-white text-[#191F28] shadow-sm' : 'text-[#6B7684]'}">출고 (${state.outbounds.length})${pendingOut ? ` <span class="text-[#6B5CE7]">• ${pendingOut}</span>` : ''}</button>
+            <button data-inout-sub="in" class="py-2 rounded-xl text-[13.5px] font-bold transition ${isIn ? 'bg-white text-[#191F28] shadow-sm' : 'text-[#6B7684]'}">입고 (${monthIns.length})</button>
+            <button data-inout-sub="out" class="py-2 rounded-xl text-[13.5px] font-bold transition ${!isIn ? 'bg-white text-[#191F28] shadow-sm' : 'text-[#6B7684]'}">출고 (${monthOuts.length})${pendingOut ? ` <span class="text-[#6B5CE7]">• ${pendingOut}</span>` : ''}</button>
+          </div>
+          <div id="inoutSummaryCard" class="card p-3">
+            ${renderInOutSummaryHtml(filtered)}
           </div>
           <div class="relative">
             <i data-lucide="search" class="w-4 h-4 text-[#8B95A1] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
@@ -1218,35 +1324,76 @@
           </div>
           ${!isIn ? `
             <div class="chip-scroll-row">
-              <button data-ecount-filter="all" class="chip chip-blue ${ui.outEcountFilter === 'all' ? 'active' : ''}">전체 ${state.outbounds.length}</button>
+              <button data-ecount-filter="all" class="chip chip-blue ${ui.outEcountFilter === 'all' ? 'active' : ''}">전체 ${monthOuts.length}</button>
               <button data-ecount-filter="pending" class="chip chip-blue ${ui.outEcountFilter === 'pending' ? 'active' : ''}">전표 미처리 ${pendingOut}</button>
-              <button data-ecount-filter="done" class="chip chip-blue ${ui.outEcountFilter === 'done' ? 'active' : ''}">전표 완료 ${state.outbounds.length - pendingOut}</button>
+              <button data-ecount-filter="done" class="chip chip-blue ${ui.outEcountFilter === 'done' ? 'active' : ''}">전표 완료 ${monthOuts.length - pendingOut}</button>
             </div>
           ` : ''}
           <div id="inoutResultsContainer" class="space-y-2.5">
-            ${renderInOutResultsHtml()}
+            ${renderInOutResultsHtml(filtered)}
           </div>
         </div>
       `;
     }
 
-    function getInventoryBasePool() {
-      const lastDateMap = new Map();
-      const touchDate = (v, item, dt) => {
-        const d = String(dt || '').trim();
-        if (!d) return;
-        const k = `${normName(v)}||${normName(item)}`;
-        const prev = lastDateMap.get(k) || '';
-        if (d > prev) lastDateMap.set(k, d);
-      };
-      state.inbounds.forEach((r) => touchDate(r.vendor, r.item, r.date));
-      state.outbounds.forEach((r) => touchDate(r.vendor, r.item, r.date));
+    function computeInventoryEnriched() {
+      const isAll = ui.selectedMonth === 'all';
+      const monthStart = isAll ? '' : `${ui.selectedMonth}-01`;
+      const monthEnd = isAll ? '9999-99-99' : `${ui.selectedMonth}-31`;
 
-      const enriched = state.inventory.map((r) => {
+      const statsMap = new Map();
+      const ensureStat = (k) => {
+        if (!statsMap.has(k)) statsMap.set(k, { priorIn: 0, priorOut: 0, monthIn: 0, monthOut: 0, allIn: 0, allOut: 0, lastDate: '' });
+        return statsMap.get(k);
+      };
+      const addFlow = (r, isIn) => {
         const k = `${normName(r.vendor)}||${normName(r.item)}`;
-        return { ...r, lastDate: lastDateMap.get(k) || '' };
+        const st = ensureStat(k);
+        const q = Number(r.qty) || 0;
+        const d = String(r.date || '').trim();
+        if (isIn) st.allIn += q; else st.allOut += q;
+        if (isAll) {
+          if (d && d > st.lastDate) st.lastDate = d;
+          return;
+        }
+        if (!d) {
+          if (ui.selectedMonth === CURRENT_MONTH) {
+            if (isIn) st.monthIn += q; else st.monthOut += q;
+          }
+          return;
+        }
+        if (d < monthStart) {
+          if (isIn) st.priorIn += q; else st.priorOut += q;
+        } else if (d.startsWith(ui.selectedMonth)) {
+          if (isIn) st.monthIn += q; else st.monthOut += q;
+        }
+        if (d <= monthEnd && d > st.lastDate) st.lastDate = d;
+      };
+
+      state.inbounds.forEach((r) => addFlow(r, true));
+      state.outbounds.forEach((r) => addFlow(r, false));
+
+      return state.inventory.map((r) => {
+        const k = `${normName(r.vendor)}||${normName(r.item)}`;
+        const st = statsMap.get(k) || { priorIn: 0, priorOut: 0, monthIn: 0, monthOut: 0, allIn: 0, allOut: 0, lastDate: '' };
+        const baseSeed = Number(r.baseQty) || 0;
+        if (isAll) {
+          const inQty = Number(r.inQty) || 0;
+          const outQty = Number(r.outQty) || 0;
+          const endQty = (r.currentQty !== undefined && r.currentQty !== null && r.currentQty !== '')
+            ? (Number(r.currentQty) || 0)
+            : (baseSeed + inQty - outQty);
+          return { ...r, carryQty: baseSeed, dispIn: inQty, dispOut: outQty, endQty, lastDate: st.lastDate, isMonthly: false };
+        }
+        const carryQty = baseSeed + st.priorIn - st.priorOut;
+        const endQty = carryQty + st.monthIn - st.monthOut;
+        return { ...r, carryQty, dispIn: st.monthIn, dispOut: st.monthOut, endQty, lastDate: st.lastDate, isMonthly: true };
       });
-      const stockedOnly = enriched.filter((r) => (Number(r.currentQty) || 0) > 0);
+    }
+
+    function getInventoryBasePool() {
+      const enriched = computeInventoryEnriched();
+      const stockedOnly = enriched.filter((r) => (Number(r.endQty) || 0) > 0);
       const basePool = ui.invShowZero ? enriched : stockedOnly;
       return { enriched, stockedOnly, basePool };
     }
@@ -1264,8 +1411,8 @@
           if (!b.lastDate) return -1;
           return b.lastDate.localeCompare(a.lastDate);
         }
-        const qa = Number(a.currentQty) || 0;
-        const qb = Number(b.currentQty) || 0;
+        const qa = Number(a.endQty) || 0;
+        const qb = Number(b.endQty) || 0;
         if (qb !== qa) return qb - qa;
         const vc = String(a.vendor || '').localeCompare(String(b.vendor || ''), 'ko');
         if (vc !== 0) return vc;
@@ -1273,10 +1420,10 @@
       });
 
       if (rows.length === 0) {
-        return `<div class="card p-8 text-center text-[13.5px] text-[#8B95A1]">${!state.connected ? '시트 연결 후 재고가 표시됩니다' : (q || ui.invShowZero) ? '검색 결과가 없습니다' : '현재고 0 초과 품목이 없습니다'}</div>`;
+        return `<div class="card p-8 text-center text-[13.5px] text-[#8B95A1]">${!state.connected ? '시트 연결 후 재고가 표시됩니다' : (q || ui.invShowZero) ? '검색 결과가 없습니다' : `${monthLabelText()} 기준 재고 0 초과 품목이 없습니다`}</div>`;
       }
       return rows.map((r) => {
-        const isLow = Number(r.currentQty) <= 0;
+        const isLow = Number(r.endQty) <= 0;
         const recentLabel = r.lastDate ? `최근 ${r.lastDate.length >= 10 ? r.lastDate.slice(5) : r.lastDate}` : '';
         return `
           <div class="card card-press p-3.5 ${isLow ? '!border-[#F8B4BA] !bg-[#FFF8F9]' : ''}" data-edit-stock-row="${r.row}">
@@ -1290,15 +1437,24 @@
                 <h3 class="text-[14.5px] font-extrabold text-[#191F28] truncate">${esc(r.item)}</h3>
               </div>
               <div class="text-right shrink-0">
-                <div class="text-[10.5px] font-semibold text-[#8B95A1]">현재고</div>
-                <div class="text-[18px] font-extrabold tabular-nums ${isLow ? 'text-[#F04452]' : 'text-[#191F28]'}">${fmt(r.currentQty)}</div>
+                <div class="text-[10.5px] font-semibold text-[#8B95A1]">${r.isMonthly ? '월말재고' : '현재고'}</div>
+                <div class="text-[18px] font-extrabold tabular-nums ${isLow ? 'text-[#F04452]' : 'text-[#191F28]'}">${fmt(r.endQty)}</div>
               </div>
             </div>
-            <div class="grid grid-cols-3 gap-1.5 bg-white/80 rounded-xl p-2 border border-gray-100 text-center tabular-nums text-[12px]">
-              <div><div class="text-[10.5px] text-[#8B95A1]">기초재고</div><div class="font-bold text-[#4E5968]">${fmt(r.baseQty)}</div></div>
-              <div class="border-x border-gray-100"><div class="text-[10.5px] text-[#8B95A1]">총입고</div><div class="font-bold text-[#3182F6]">+${fmt(r.inQty)}</div></div>
-              <div><div class="text-[10.5px] text-[#8B95A1]">총출고</div><div class="font-bold text-[#F04452]">-${fmt(r.outQty)}</div></div>
-            </div>
+            ${r.isMonthly ? `
+              <div class="grid grid-cols-4 gap-1 bg-white/80 rounded-xl p-2 border border-gray-100 text-center tabular-nums text-[11.5px]">
+                <div><div class="text-[10px] text-[#8B95A1]">이월</div><div class="font-bold text-[#4E5968]">${fmt(r.carryQty)}</div></div>
+                <div class="border-l border-gray-100"><div class="text-[10px] text-[#8B95A1]">입고</div><div class="font-bold text-[#3182F6]">+${fmt(r.dispIn)}</div></div>
+                <div class="border-l border-gray-100"><div class="text-[10px] text-[#8B95A1]">출고</div><div class="font-bold text-[#F04452]">-${fmt(r.dispOut)}</div></div>
+                <div class="border-l border-gray-100"><div class="text-[10px] text-[#8B95A1]">월말</div><div class="font-extrabold ${isLow ? 'text-[#F04452]' : 'text-[#191F28]'}">${fmt(r.endQty)}</div></div>
+              </div>
+            ` : `
+              <div class="grid grid-cols-3 gap-1.5 bg-white/80 rounded-xl p-2 border border-gray-100 text-center tabular-nums text-[12px]">
+                <div><div class="text-[10.5px] text-[#8B95A1]">기초재고</div><div class="font-bold text-[#4E5968]">${fmt(r.carryQty)}</div></div>
+                <div class="border-x border-gray-100"><div class="text-[10.5px] text-[#8B95A1]">총입고</div><div class="font-bold text-[#3182F6]">+${fmt(r.dispIn)}</div></div>
+                <div><div class="text-[10.5px] text-[#8B95A1]">총출고</div><div class="font-bold text-[#F04452]">-${fmt(r.dispOut)}</div></div>
+              </div>
+            `}
           </div>
         `;
       }).join('');
@@ -1368,8 +1524,8 @@
         const a = el.dataset.homeAction;
         if (a === 'ocr') openOcrSheet('mold');
         else if (a === 'manual') openEditModal('mold', null);
-        else if (a === 'go-orders') { ui.tab = 'orders'; ui.orderFilter = 'all'; render(); }
-        else if (a === 'go-pending-orders') { ui.tab = 'orders'; ui.orderFilter = 'pending'; render(); }
+        else if (a === 'go-orders') { ui.tab = 'orders'; ui.orderSubTab = 'all'; ui.orderFilter = 'all'; render(); }
+        else if (a === 'go-pending-orders') { ui.tab = 'orders'; ui.orderSubTab = 'all'; ui.orderFilter = 'pending'; render(); }
         else if (a === 'go-pending-ecount') { ui.tab = 'inout'; ui.inoutSubTab = 'out'; ui.outEcountFilter = 'pending'; render(); }
         else if (a === 'go-low-stock') { ui.tab = 'inventory'; ui.invVendor = '전체'; ui.invSearch = ''; render(); }
       }));
@@ -1891,10 +2047,27 @@
     }));
     document.getElementById('btnFab').addEventListener('click', () => openSheet('fabSheet'));
     document.getElementById('fabChooseOcr').addEventListener('click', () => {
-      closeSheet('fabSheet'); openOcrSheet(ui.tab === 'orders' ? ui.orderSubTab : ui.tab === 'inout' ? ui.inoutSubTab : 'mold');
+      closeSheet('fabSheet'); openOcrSheet((ui.tab === 'orders' && ui.orderSubTab !== 'all') ? ui.orderSubTab : (ui.tab === 'inout' ? ui.inoutSubTab : 'mold'));
     });
     document.getElementById('fabChooseManual').addEventListener('click', () => {
-      closeSheet('fabSheet'); openEditModal(ui.tab === 'orders' ? ui.orderSubTab : ui.tab === 'inout' ? ui.inoutSubTab : 'mold', null);
+      closeSheet('fabSheet'); openEditModal((ui.tab === 'orders' && ui.orderSubTab !== 'all') ? ui.orderSubTab : (ui.tab === 'inout' ? ui.inoutSubTab : 'mold'), null);
+    });
+        document.getElementById('btnPrevMonth').addEventListener('click', () => {
+      ui.selectedMonth = shiftMonth(ui.selectedMonth, -1);
+      render();
+    });
+    document.getElementById('btnNextMonth').addEventListener('click', () => {
+      ui.selectedMonth = shiftMonth(ui.selectedMonth, 1);
+      render();
+    });
+    document.getElementById('btnMonthDisplay').addEventListener('click', () => {
+      ui.selectedMonth = CURRENT_MONTH;
+      render();
+      showToast(`${CURRENT_MONTH} (이번 달)로 이동`);
+    });
+    document.getElementById('btnToggleAllMonth').addEventListener('click', () => {
+      ui.selectedMonth = ui.selectedMonth === 'all' ? CURRENT_MONTH : 'all';
+      render();
     });
     document.getElementById('btnRefresh').addEventListener('click', apiGet);
     document.getElementById('btnSettings').addEventListener('click', openSettingsModal);
