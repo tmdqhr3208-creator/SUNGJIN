@@ -1,0 +1,1838 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#3182F6" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <title>현장 주문·재고 통합관리 (2027 v5)</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    :root {
+      --bg: #F2F4F6;
+      --surface: #FFFFFF;
+      --ink: #191F28;
+      --ink-2: #4E5968;
+      --ink-3: #8B95A1;
+      --line: #E5E8EB;
+      --blue: #3182F6;
+      --blue-dark: #1B64DA;
+      --blue-soft: #E8F3FF;
+      --red: #F04452;
+      --red-soft: #FFECEF;
+      --amber: #D97706;
+      --amber-soft: #FFF5E5;
+      --green: #00A862;
+      --green-soft: #E7F8F0;
+      --purple: #6B5CE7;
+      --purple-soft: #F1EFFF;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #E8ECF2;
+      color: var(--ink);
+      font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+    }
+
+    .app-shell {
+      width: 100%;
+      max-width: 460px;
+      min-height: 100vh;
+      margin: 0 auto;
+      background: var(--bg);
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 20px 60px rgba(25, 31, 40, 0.12);
+    }
+
+    @media (min-width: 520px) {
+      body {
+        padding: 16px 0;
+        background: radial-gradient(circle at top left, #E3EDFF 0%, #E8ECF2 48%, #E3E7EE 100%);
+      }
+      .app-shell {
+        min-height: calc(100vh - 32px);
+        max-height: calc(100vh - 32px);
+        border-radius: 28px;
+        overflow: hidden;
+        border: 1px solid rgba(255, 255, 255, 0.75);
+      }
+      .app-scroll { overflow-y: auto; flex: 1; }
+    }
+
+    @media (max-width: 519px) {
+      .app-scroll { flex: 1; overflow-y: auto; }
+    }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Chip row: mobile horizontal swipe, PC/tablet multi-line wrap (no horizontal clipping) */
+    .chip-scroll-row {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    .chip-scroll-row::-webkit-scrollbar { display: none; }
+    @media (min-width: 520px) {
+      .chip-scroll-row {
+        flex-wrap: wrap;
+        overflow-x: visible;
+      }
+    }
+
+    .card {
+      background: var(--surface);
+      border-radius: 20px;
+      box-shadow: 0 2px 10px rgba(25, 31, 40, 0.035);
+      border: 1px solid rgba(229, 232, 235, 0.65);
+    }
+
+    .card-press { transition: transform 0.12s ease, background-color 0.12s ease; cursor: pointer; }
+    .card-press:active { transform: scale(0.985); background: #FAFBFC; }
+
+    .btn-primary {
+      background: var(--blue);
+      color: #fff;
+      font-weight: 700;
+      border-radius: 14px;
+      transition: background 0.15s ease, transform 0.12s ease;
+    }
+    .btn-primary:hover { background: var(--blue-dark); }
+    .btn-primary:active { transform: scale(0.98); }
+    .btn-primary:disabled { opacity: 0.6; pointer-events: none; }
+
+    .chip {
+      white-space: nowrap;
+      border-radius: 999px;
+      padding: 7px 13px;
+      font-size: 13px;
+      font-weight: 600;
+      transition: all 0.14s ease;
+      border: 1px solid var(--line);
+      background: #FFFFFF;
+      color: var(--ink-2);
+    }
+    .chip.active { background: var(--ink); color: #FFFFFF; border-color: var(--ink); }
+    .chip-blue.active { background: var(--blue); color: #FFFFFF; border-color: var(--blue); }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 8px;
+      line-height: 1.2;
+      white-space: nowrap;
+    }
+    .badge-red { background: var(--red-soft); color: var(--red); }
+    .badge-amber { background: var(--amber-soft); color: var(--amber); }
+    .badge-blue { background: var(--blue-soft); color: var(--blue); }
+    .badge-green { background: var(--green-soft); color: var(--green); }
+    .badge-purple { background: var(--purple-soft); color: var(--purple); }
+    .badge-gray { background: #F2F4F6; color: var(--ink-2); }
+
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+
+    .sheet-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.45);
+      backdrop-filter: blur(2px);
+      z-index: 60;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+    .sheet-backdrop.open { opacity: 1; pointer-events: auto; }
+    .sheet-panel {
+      width: 100%;
+      max-width: 460px;
+      max-height: 92vh;
+      background: #FFFFFF;
+      border-radius: 26px 26px 0 0;
+      display: flex;
+      flex-direction: column;
+      transform: translateY(100%);
+      transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+      box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.14);
+      overflow: hidden;
+    }
+    .sheet-backdrop.open .sheet-panel { transform: translateY(0); }
+
+    @media (min-width: 520px) {
+      .sheet-backdrop { align-items: center; padding: 16px; }
+      .sheet-panel { border-radius: 26px; max-height: 88vh; transform: translateY(24px) scale(0.98); }
+      .sheet-backdrop.open .sheet-panel { transform: translateY(0) scale(1); }
+    }
+
+    @keyframes scanLaser {
+      0% { top: 6%; opacity: 0.9; }
+      50% { top: 88%; opacity: 1; }
+      100% { top: 6%; opacity: 0.9; }
+    }
+    .scan-laser {
+      position: absolute;
+      left: 4%;
+      right: 4%;
+      height: 3px;
+      background: linear-gradient(90deg, transparent 0%, #3182F6 20%, #60A5FA 50%, #3182F6 80%, transparent 100%);
+      box-shadow: 0 0 14px 4px rgba(49, 130, 246, 0.55);
+      border-radius: 999px;
+      animation: scanLaser 1.6s ease-in-out infinite;
+    }
+
+    .toast-wrap {
+      position: fixed;
+      left: 50%;
+      bottom: 92px;
+      transform: translateX(-50%) translateY(16px);
+      z-index: 90;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.22s ease;
+      width: max-content;
+      max-width: calc(100vw - 32px);
+    }
+    .toast-wrap.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    .field-input {
+      width: 100%;
+      background: #F4F6F8;
+      border: 1.5px solid transparent;
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 14px;
+      color: var(--ink);
+      font-weight: 500;
+      outline: none;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .field-input:focus { background: #FFFFFF; border-color: var(--blue); }
+    .field-input.ocr-warn { background: #FFFBF0; border-color: #F59E0B; }
+    .field-label { display: block; font-size: 12px; font-weight: 600; color: var(--ink-2); margin-bottom: 5px; }
+
+    .ac-list {
+      margin-top: 6px;
+      background: #FFFFFF;
+      border: 1px solid #E5E8EB;
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 8px 24px rgba(25, 31, 40, 0.08);
+      max-height: 170px;
+      overflow-y: auto;
+    }
+    .ac-item {
+      width: 100%;
+      text-align: left;
+      padding: 9px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      border-bottom: 1px solid #F2F4F6;
+    }
+    .ac-item:last-child { border-bottom: 0; }
+    .ac-item:hover, .ac-item:active { background: #F0F6FF; }
+
+    .ocr-match-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      margin-top: 6px;
+      padding: 5px 10px;
+      border-radius: 10px;
+      background: #E8F3FF;
+      border: 1px solid #BFDBFE;
+      color: #1B64DA;
+      font-size: 11.5px;
+      font-weight: 700;
+    }
+    .ocr-match-chip:hover { background: #D7E9FF; }
+
+    .fixed-bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 100%;
+      max-width: 460px;
+      z-index: 40;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-top: 1px solid #E5E8EB;
+      padding: 8px 8px max(10px, env(safe-area-inset-bottom)) 8px;
+    }
+
+    .fixed-closing-bar {
+      position: fixed;
+      bottom: calc(64px + env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      width: 100%;
+      max-width: 460px;
+      z-index: 38;
+      background: rgba(255, 255, 255, 0.97);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border-top: 1px solid #E5E8EB;
+      padding: 10px 16px;
+    }
+
+    .fab-btn {
+      position: fixed;
+      right: max(16px, calc(50% - 230px + 16px));
+      bottom: calc(74px + env(safe-area-inset-bottom));
+      z-index: 41;
+      background: var(--blue);
+      color: #FFFFFF;
+      border-radius: 999px;
+      height: 52px;
+      padding: 0 18px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-weight: 700;
+      font-size: 14px;
+      box-shadow: 0 8px 24px rgba(49, 130, 246, 0.42);
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+
+    .app-scroll-pad {
+      padding-bottom: calc(120px + env(safe-area-inset-bottom));
+    }
+    .fab-btn:hover { background: var(--blue-dark); transform: translateY(-1px); }
+    .fab-btn:active { transform: scale(0.95); }
+
+    .hero-cat-btn {
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 14px;
+      padding: 10px 11px;
+      text-align: left;
+      transition: background 0.14s ease, transform 0.12s ease;
+    }
+    .hero-cat-btn:hover { background: rgba(255, 255, 255, 0.22); }
+    .hero-cat-btn:active { transform: scale(0.975); }
+  </style>
+</head>
+<body>
+
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="bg-white/95 backdrop-blur-md border-b border-gray-100 px-4 pt-3.5 pb-3 shrink-0 z-20">
+      <div class="flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <h1 class="text-[17px] font-extrabold tracking-tight text-[#191F28] truncate">현장 주문·재고 통합관리</h1>
+          <div class="flex items-center gap-1.5 mt-0.5">
+            <span id="connBadge" class="badge badge-gray !text-[10.5px] !py-0.5 !px-1.5">연결 대기</span>
+            <span id="monthLabel" class="text-[11.5px] text-[#8B95A1] font-medium">2027 실사용</span>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="btnRefresh" title="새로고침" class="p-2 rounded-xl bg-[#F2F4F6] hover:bg-[#E5E8EB] text-[#4E5968] transition">
+            <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+          </button>
+          <button id="btnSettings" title="연결 설정" class="px-2.5 py-1.5 rounded-xl bg-[#F2F4F6] hover:bg-[#E5E8EB] text-[#4E5968] text-[12px] font-bold flex items-center gap-1 transition">
+            <i data-lucide="settings" class="w-3.5 h-3.5"></i>
+            <span>설정</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Scroll Area -->
+    <main class="app-scroll no-scrollbar px-4 pt-3.5 app-scroll-pad" id="mainScroll">
+      <div id="viewContainer"></div>
+    </main>
+
+  </div>
+
+  <!-- Monthly Closing Fixed Bar (주문 tab, outside overflow/transform ancestors) -->
+  <div id="orderClosingBar" class="hidden fixed-closing-bar">
+    <div class="flex items-center justify-between text-[11.5px] text-[#6B7684] font-medium mb-1">
+      <span id="closingLabel">마감 합계</span>
+      <span id="closingCount" class="font-semibold text-[#4E5968]">0건</span>
+    </div>
+    <div class="flex items-baseline justify-between gap-2 tabular-nums">
+      <div class="text-[12px] text-[#6B7684]">
+        공급가 <span id="closingSupply" class="font-bold text-[#191F28]">0원</span>
+        <span class="mx-1 text-gray-300">+</span>
+        부가세 <span id="closingVat" class="font-bold text-[#191F28]">0원</span>
+      </div>
+      <div class="text-[15.5px] font-extrabold text-[#3182F6]" id="closingTotal">0원</div>
+    </div>
+  </div>
+
+  <!-- Global Fixed FAB -->
+  <button id="btnFab" class="fab-btn" aria-label="등록 메뉴 열기">
+    <i data-lucide="camera" class="w-4 h-4"></i>
+    <span>등록</span>
+  </button>
+
+  <!-- Fixed Bottom Tab Bar (pinned to viewport bottom) -->
+  <nav class="fixed-bottom-nav grid grid-cols-4 gap-1">
+    <button class="nav-tab flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl transition" data-tab="home">
+      <i data-lucide="home" class="w-5 h-5"></i>
+      <span class="text-[11px] font-semibold">홈</span>
+    </button>
+    <button class="nav-tab flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl transition" data-tab="orders">
+      <i data-lucide="clipboard-list" class="w-5 h-5"></i>
+      <span class="text-[11px] font-semibold">주문</span>
+    </button>
+    <button class="nav-tab flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl transition" data-tab="inout">
+      <i data-lucide="arrow-left-right" class="w-5 h-5"></i>
+      <span class="text-[11px] font-semibold">입출고</span>
+    </button>
+    <button class="nav-tab flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl transition" data-tab="inventory">
+      <i data-lucide="boxes" class="w-5 h-5"></i>
+      <span class="text-[11px] font-semibold">재고</span>
+    </button>
+  </nav>
+
+  <!-- Toast -->
+  <div id="toastWrap" class="toast-wrap">
+    <div class="bg-[#191F28] text-white text-[13px] font-semibold px-4 py-2.5 rounded-full shadow-xl flex items-center gap-2">
+      <i data-lucide="check-circle-2" class="w-4 h-4 text-[#00C471] shrink-0" id="toastIcon"></i>
+      <span id="toastText">완료</span>
+    </div>
+  </div>
+
+  <!-- 1. FAB Action Sheet -->
+  <div id="fabSheet" class="sheet-backdrop">
+    <div class="sheet-panel">
+      <div class="w-10 h-1 bg-gray-200 rounded-full mx-auto mt-2.5 mb-1"></div>
+      <div class="px-5 pt-2 pb-3 flex items-center justify-between border-b border-gray-100">
+        <div>
+          <h2 class="text-[17px] font-extrabold text-[#191F28]">새 내역 등록</h2>
+          <p class="text-[12.5px] text-[#6B7684] mt-0.5">사진으로 자동입력하거나 직접 입력할 수 있어요</p>
+        </div>
+        <button class="p-1.5 rounded-full hover:bg-gray-100 text-gray-500" data-close="fabSheet"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div class="p-5 space-y-3">
+        <button id="fabChooseOcr" class="w-full p-4 rounded-2xl bg-[#E8F3FF] hover:bg-[#DCEBFF] text-left flex items-center gap-3.5 transition">
+          <div class="w-11 h-11 rounded-2xl bg-[#3182F6] text-white flex items-center justify-center shrink-0"><i data-lucide="camera" class="w-5 h-5"></i></div>
+          <div class="flex-1 min-w-0">
+            <div class="text-[15px] font-bold text-[#191F28] flex items-center gap-1.5">사진 찍어 자동입력 <span class="badge badge-blue !text-[10px]">Gemini</span></div>
+            <div class="text-[12.5px] text-[#4E5968] mt-0.5">세명·명성·금성·미래·성원·연희·주영·별도·기타·입출고</div>
+          </div>
+          <i data-lucide="chevron-right" class="w-5 h-5 text-[#3182F6]"></i>
+        </button>
+        <button id="fabChooseManual" class="w-full p-4 rounded-2xl bg-[#F4F6F8] hover:bg-[#EBEEF2] text-left flex items-center gap-3.5 transition">
+          <div class="w-11 h-11 rounded-2xl bg-white text-[#191F28] border border-gray-200 flex items-center justify-center shrink-0"><i data-lucide="pen-line" class="w-5 h-5"></i></div>
+          <div class="flex-1 min-w-0">
+            <div class="text-[15px] font-bold text-[#191F28]">직접 입력하기</div>
+            <div class="text-[12.5px] text-[#4E5968] mt-0.5">품명 자동 기억 · 수기 등록</div>
+          </div>
+          <i data-lucide="chevron-right" class="w-5 h-5 text-[#8B95A1]"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. OCR Photo Auto-Input Modal -->
+  <div id="ocrSheet" class="sheet-backdrop">
+    <div class="sheet-panel">
+      <div class="w-10 h-1 bg-gray-200 rounded-full mx-auto mt-2.5 mb-1 shrink-0"></div>
+      <div class="px-5 pt-2 pb-3 flex items-center justify-between border-b border-gray-100 shrink-0">
+        <div class="flex items-center gap-2">
+          <span class="w-7 h-7 rounded-lg bg-[#E8F3FF] text-[#3182F6] flex items-center justify-center"><i data-lucide="scan-line" class="w-4 h-4"></i></span>
+          <h2 class="text-[16.5px] font-extrabold text-[#191F28]" id="ocrTitle">사진 자동 입력</h2>
+        </div>
+        <button class="p-1.5 rounded-full hover:bg-gray-100 text-gray-500" data-close="ocrSheet"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div id="ocrBody" class="overflow-y-auto no-scrollbar flex-1 p-5"></div>
+      <div id="ocrFooter" class="px-5 py-3.5 border-t border-gray-100 bg-white shrink-0 hidden"></div>
+    </div>
+  </div>
+
+  <!-- 3. Manual Add / Edit Modal -->
+  <div id="editSheet" class="sheet-backdrop">
+    <div class="sheet-panel">
+      <div class="w-10 h-1 bg-gray-200 rounded-full mx-auto mt-2.5 mb-1 shrink-0"></div>
+      <div class="px-5 pt-2 pb-3 flex items-center justify-between border-b border-gray-100 shrink-0">
+        <h2 class="text-[16.5px] font-extrabold text-[#191F28]" id="editTitle">직접 입력</h2>
+        <button class="p-1.5 rounded-full hover:bg-gray-100 text-gray-500" data-close="editSheet"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div id="editBody" class="overflow-y-auto no-scrollbar flex-1 p-5"></div>
+      <div id="editFooter" class="px-5 py-3.5 border-t border-gray-100 bg-white shrink-0"></div>
+    </div>
+  </div>
+
+  <!-- 4. Inventory Base Stock Edit Modal -->
+  <div id="stockSheet" class="sheet-backdrop">
+    <div class="sheet-panel">
+      <div class="w-10 h-1 bg-gray-200 rounded-full mx-auto mt-2.5 mb-1 shrink-0"></div>
+      <div class="px-5 pt-2 pb-3 flex items-center justify-between border-b border-gray-100 shrink-0">
+        <h2 class="text-[16.5px] font-extrabold text-[#191F28]">기초재고 수정</h2>
+        <button class="p-1.5 rounded-full hover:bg-gray-100 text-gray-500" data-close="stockSheet"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div id="stockBody" class="p-5 overflow-y-auto flex-1"></div>
+      <div id="stockFooter" class="px-5 py-3.5 border-t border-gray-100 bg-white shrink-0"></div>
+    </div>
+  </div>
+
+  <!-- 5. Settings Modal (Apps Script /exec URL + PIN) -->
+  <div id="settingsSheet" class="sheet-backdrop">
+    <div class="sheet-panel">
+      <div class="w-10 h-1 bg-gray-200 rounded-full mx-auto mt-2.5 mb-1 shrink-0"></div>
+      <div class="px-5 pt-2 pb-3 flex items-center justify-between border-b border-gray-100 shrink-0">
+        <h2 class="text-[16.5px] font-extrabold text-[#191F28]">⚙️ 연결 설정</h2>
+        <button class="p-1.5 rounded-full hover:bg-gray-100 text-gray-500" data-close="settingsSheet"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div class="p-5 space-y-3.5">
+        <div class="bg-[#E8F3FF] rounded-xl p-3 text-[12px] text-[#1B64DA] leading-relaxed">
+          <b>2027 현장 주문·재고 통합관리</b> 시트에 배포한 Apps Script 웹 앱 <b>/exec URL</b>을 입력하면 실시간으로 저장·조회됩니다.
+        </div>
+        <div>
+          <label class="field-label">Apps Script 웹 앱 URL (/exec)</label>
+          <input id="cfgApiUrl" type="url" class="field-input" placeholder="https://script.google.com/macros/s/.../exec" />
+        </div>
+        <div>
+          <label class="field-label">접속 PIN (선택 사항 · API_PIN 설정 시 입력)</label>
+          <input id="cfgApiPin" type="password" class="field-input" placeholder="비워두면 PIN 없이 접속" />
+        </div>
+      </div>
+      <div class="px-5 py-3.5 border-t border-gray-100 bg-white">
+        <button id="btnSaveSettings" class="w-full btn-primary py-3.5 text-[15px]">저장하고 데이터 불러오기</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // Constants & Live Empty 2027 State (NO mock/sample data)
+    // =========================================================================
+    const CFG_KEY = 'field_order_inv_cfg_v1';
+    const MASTER_CACHE_KEY = 'field_order_inv_master_v1';
+    const TODAY = new Date().toISOString().slice(0, 10);
+    const CURRENT_MONTH = TODAY.slice(0, 7);
+
+    const ORDER_CATEGORIES = [
+      { key: 'mold', label: '세명기업', pill: '세명기업', defaultVendor: '세명기업', dot: '#93C5FD' },
+      { key: 'supply', label: '명성종합상사', pill: '명성종합상사', defaultVendor: '명성종합상사', dot: '#6EE7B7' },
+      { key: 'abrasive', label: '금성빠우', pill: '금성빠우', defaultVendor: '금성빠우', dot: '#FCD34D' },
+      { key: 'extra', label: '별도구매', pill: '별도구매', defaultVendor: '', dot: '#F9A8D4' },
+      { key: 'mirae', label: '미래금속', pill: '미래금속', defaultVendor: '미래금속', dot: '#A5B4FC' },
+      { key: 'sungwon', label: '성원산업사', pill: '성원산업사', defaultVendor: '성원산업사', dot: '#67E8F9' },
+      { key: 'yeonhui', label: '연희코스텍', pill: '연희코스텍', defaultVendor: '연희코스텍', dot: '#FDBA74' },
+      { key: 'juyeong', label: '주영산업', pill: '주영산업', defaultVendor: '주영산업', dot: '#C4B5FD' },
+      { key: 'etc', label: '기타', pill: '기타', defaultVendor: '', dot: '#CBD5E1' }
+    ];
+    const ORDER_CAT_MAP = Object.fromEntries(ORDER_CATEGORIES.map((c) => [c.key, c]));
+    const isOrderType = (t) => Boolean(ORDER_CAT_MAP[t]);
+    const targetTypeLabel = (t) => ORDER_CAT_MAP[t] ? ORDER_CAT_MAP[t].label : (t === 'in' ? '입고' : '출고');
+
+    let cfg = loadCfg();
+    let state = {
+      connected: false,
+      loading: false,
+      lastError: '',
+      orders: { mold: [], supply: [], abrasive: [], extra: [], mirae: [], sungwon: [], yeonhui: [], juyeong: [], etc: [] },
+      inbounds: [],
+      outbounds: [],
+      inventory: [],
+      itemMaster: loadLocalMaster()
+    };
+
+    let ui = {
+      tab: 'home',
+      orderSubTab: 'mold',
+      orderFilter: 'all',
+      inoutSubTab: 'in',
+      outEcountFilter: 'all',
+      inoutSearch: '',
+      invVendor: '전체',
+      invSearch: '',
+      invShowZero: false
+    };
+
+    let ocrState = {
+      step: 'setup',
+      targetType: 'mold',
+      previewUrl: null,
+      header: { vendor: '', date: TODAY, note: '' },
+      items: []
+    };
+
+    let editCtx = { type: 'mold', item: null };
+    let toastTimer = null;
+
+    // =========================================================================
+    // Storage & API Helpers
+    // =========================================================================
+    function loadCfg() {
+      try {
+        const raw = localStorage.getItem(CFG_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return { apiUrl: '', apiPin: '' };
+    }
+
+    function saveCfg(next) {
+      cfg = next;
+      try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (e) {}
+    }
+
+    function loadLocalMaster() {
+      try {
+        const raw = localStorage.getItem(MASTER_CACHE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) return parsed;
+        }
+      } catch (e) {}
+      return [];
+    }
+
+    function saveLocalMaster(list) {
+      try { localStorage.setItem(MASTER_CACHE_KEY, JSON.stringify(list)); } catch (e) {}
+    }
+
+    async function apiGet() {
+      const apiUrl = String(cfg.apiUrl || '').trim();
+      if (!apiUrl) {
+        state.connected = false;
+        state.lastError = '';
+        render();
+        return;
+      }
+      if (!apiUrl.includes('/exec')) {
+        state.connected = false;
+        state.lastError = 'URL 끝이 /exec 로 끝나야 합니다 (/dev·/edit 주소 불가)';
+        showToast(state.lastError, true);
+        render();
+        return;
+      }
+      state.loading = true;
+      state.lastError = '';
+      updateConnBadge();
+      try {
+        const sep = apiUrl.includes('?') ? '&' : '?';
+        const url = `${apiUrl}${sep}pin=${encodeURIComponent(cfg.apiPin || '')}&t=${Date.now()}`;
+        const res = await fetch(url, { method: 'GET', redirect: 'follow', cache: 'no-store' });
+        const text = await res.text();
+        let json = null;
+        try {
+          json = JSON.parse(text);
+        } catch (parseErr) {
+          if (text.includes('accounts.google.com') || text.includes('<html') || text.includes('<!DOCTYPE')) {
+            throw new Error("HTML 로그인 페이지가 반환되었습니다. Apps Script 배포 → 액세스 권한을 '모든 사용자'로 설정하세요.");
+          }
+          throw new Error(`JSON 응답 아님 (HTTP ${res.status}): ${text.slice(0, 80)}`);
+        }
+        if (!json.ok) throw new Error(json.error || '데이터 조회 실패');
+        state.orders = json.orders || { mold: [], supply: [], abrasive: [], extra: [] };
+        state.inbounds = json.inbounds || [];
+        state.outbounds = json.outbounds || [];
+        state.inventory = json.inventory || [];
+        state.itemMaster = json.itemMaster || [];
+        saveLocalMaster(state.itemMaster);
+        state.connected = true;
+        state.lastError = '';
+      } catch (err) {
+        state.connected = false;
+        const rawMsg = err && err.message ? err.message : String(err);
+        state.lastError = rawMsg === 'Failed to fetch'
+          ? "CORS/권한 차단: Apps Script 웹 앱 액세스 권한이 '모든 사용자'인지 확인하세요."
+          : rawMsg;
+        showToast(state.lastError, true);
+      } finally {
+        state.loading = false;
+        render();
+      }
+    }
+
+    async function apiPost(payload) {
+      if (!cfg.apiUrl) {
+        showToast('먼저 [설정]에서 Apps Script URL을 등록해주세요', true);
+        openSettingsModal();
+        return null;
+      }
+      try {
+        const res = await fetch(String(cfg.apiUrl || '').trim(), {
+          method: 'POST',
+          redirect: 'follow',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ ...payload, pin: cfg.apiPin || '' })
+        });
+        const text = await res.text();
+        let json = null;
+        try { json = JSON.parse(text); } catch (e) { throw new Error("서버가 JSON 대신 HTML을 반환했습니다. 배포 권한('모든 사용자')을 확인하세요."); }
+        if (!json.ok) throw new Error(json.error || '저장 실패');
+        return json;
+      } catch (err) {
+        showToast(err.message || '서버 통신 오류', true);
+        return null;
+      }
+    }
+
+    // =========================================================================
+    // Formatting & Item Memory Matching
+    // =========================================================================
+    const fmt = (n) => Number(n || 0).toLocaleString('ko-KR');
+    const won = (n) => fmt(n) + '원';
+    const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const normName = (s) => String(s || '').toLowerCase().replace(/[\s·.,\-_()\[\]{}/\\]/g, '');
+
+    function isOverdue(o) { return !o.completedDate && o.expectedDate && o.expectedDate < TODAY; }
+    function needsBilling(o) { return Boolean(o.billingNeeded) || String(o.note || '').includes('청구'); }
+    function orderSupplyAmount(o) {
+      const base = o.amount !== undefined && o.amount !== '' && Number(o.amount) > 0
+        ? Number(o.amount)
+        : (Number(o.qty) || 0) * (Number(o.unitPrice) || 0);
+      return base + (Number(o.materialCost) || 0);
+    }
+
+    function getAllMasterPool() {
+      const map = new Map();
+      const add = (scope, vendor, item, lastPrice, count) => {
+        const clean = (item || '').trim();
+        if (!clean) return;
+        const k = normName(clean);
+        if (!k) return;
+        if (!map.has(k)) map.set(k, { scope, vendor: vendor || '', item: clean, lastPrice: Number(lastPrice) || 0, count: Number(count) || 1 });
+        else {
+          const cur = map.get(k);
+          if ((Number(lastPrice) || 0) > 0 && cur.lastPrice === 0) cur.lastPrice = Number(lastPrice);
+          cur.count = Math.max(cur.count, Number(count) || 1);
+        }
+      };
+      state.itemMaster.forEach((m) => add(m.scope, '', m.item, m.lastPrice, m.count));
+      state.inventory.forEach((r) => add('inv', r.vendor, r.item, 0, 1));
+      return Array.from(map.values());
+    }
+
+    function getItemSuggestions(scope, vendor, query) {
+      const q = normName(query);
+      const v = (vendor || '').trim().toLowerCase();
+      return getAllMasterPool()
+        .filter((it) => !q || normName(it.item).includes(q))
+        .map((it) => ({
+          ...it,
+          score: (it.scope === scope ? 10 : 0) + (v && it.vendor.toLowerCase().includes(v) ? 5 : 0) + Math.min(it.count || 1, 5)
+        }))
+        .sort((a, b) => b.score - a.score || (b.count || 0) - (a.count || 0))
+        .slice(0, 6);
+    }
+
+    function findCanonicalMatch(rawName, scope, vendor) {
+      const rawNorm = normName(rawName);
+      if (!rawNorm || rawNorm.length < 2) return null;
+      const pool = getAllMasterPool();
+      if (pool.some((x) => x.item === (rawName || '').trim())) return null;
+
+      const tokens = String(rawName || '').toLowerCase().replace(/[·.,\-_()\[\]{}/\\]/g, ' ').split(/\s+/).filter((t) => t.length >= 2);
+      let best = null, bestScore = 0;
+
+      for (const rec of pool) {
+        const rn = normName(rec.item);
+        let score = 0;
+        if (rn === rawNorm) score = 100;
+        else if (rn.includes(rawNorm) || rawNorm.includes(rn)) score = 70 + Math.min(rn.length, rawNorm.length) * 2;
+        else if (tokens.length > 0) {
+          const hit = tokens.filter((t) => rec.item.toLowerCase().includes(t)).length;
+          if (hit >= 1) score = (hit / tokens.length) * 60 + hit * 5;
+        }
+        if (score >= 40) {
+          if (rec.scope === scope) score += 12;
+          if (vendor && rec.vendor && rec.vendor.includes(vendor)) score += 6;
+          if (score > bestScore && rec.item !== (rawName || '').trim()) { bestScore = score; best = rec; }
+        }
+      }
+      return best;
+    }
+
+    function showToast(msg, isError = false) {
+      const wrap = document.getElementById('toastWrap');
+      document.getElementById('toastText').textContent = msg;
+      const icon = document.getElementById('toastIcon');
+      icon.setAttribute('data-lucide', isError ? 'alert-circle' : 'check-circle-2');
+      icon.className = `w-4 h-4 shrink-0 ${isError ? 'text-[#F04452]' : 'text-[#00C471]'}`;
+      wrap.classList.add('show');
+      refreshIcons();
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => wrap.classList.remove('show'), 2500);
+    }
+
+    function updateConnBadge() {
+      const b = document.getElementById('connBadge');
+      if (state.loading) {
+        b.className = 'badge badge-blue !text-[10.5px] !py-0.5 !px-1.5';
+        b.textContent = '동기화 중…';
+      } else if (state.connected) {
+        b.className = 'badge badge-green !text-[10.5px] !py-0.5 !px-1.5';
+        b.textContent = '시트 연결됨';
+      } else if (cfg.apiUrl) {
+        b.className = 'badge badge-red !text-[10.5px] !py-0.5 !px-1.5';
+        b.textContent = '연결 오류';
+      } else {
+        b.className = 'badge badge-gray !text-[10.5px] !py-0.5 !px-1.5';
+        b.textContent = '설정 필요';
+      }
+      document.getElementById('monthLabel').textContent = `${CURRENT_MONTH} 기준`;
+    }
+
+    function openSheet(id) { document.getElementById(id).classList.add('open'); }
+    function closeSheet(id) { document.getElementById(id).classList.remove('open'); }
+    function refreshIcons() { if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons(); }
+
+    // =========================================================================
+    // KPI Calculation
+    // =========================================================================
+    function computeKpis() {
+      const catStats = ORDER_CATEGORIES.map((c) => {
+        const list = state.orders[c.key] || [];
+        const monthly = list.filter((o) => !o.date || o.date.startsWith(CURRENT_MONTH));
+        const supply = monthly.reduce((a, o) => a + orderSupplyAmount(o), 0);
+        const vat = Math.round(supply * 0.1);
+        const total = supply + vat;
+        const pendingCount = list.filter((o) => !o.completedDate).length;
+        return { ...c, count: monthly.length, pendingCount, supply, vat, total };
+      });
+      const supplySum = catStats.reduce((a, b) => a + b.supply, 0);
+      const vatSum = Math.round(supplySum * 0.1);
+      const totalSum = supplySum + vatSum;
+
+      const allOrders = ORDER_CATEGORIES.flatMap((c) => (state.orders[c.key] || []).map((order) => ({ order, catKey: c.key })));
+      const pendingTotal = allOrders.filter((x) => !x.order.completedDate).length;
+      const overdueOrders = allOrders.filter((x) => isOverdue(x.order));
+      const billingOrders = allOrders.filter((x) => needsBilling(x.order));
+      const pendingEcount = state.outbounds.filter((o) => !o.ecountDone);
+      const lowStockRows = state.inventory.filter((r) => Number(r.currentQty) <= 0);
+
+      return { catStats, supplySum, vatSum, totalSum, pendingTotal, overdueOrders, billingOrders, pendingEcount, lowStockRows };
+    }
+
+    // =========================================================================
+    // Render Views
+    // =========================================================================
+    function render() {
+      updateConnBadge();
+      document.querySelectorAll('.nav-tab').forEach((btn) => {
+        const active = btn.dataset.tab === ui.tab;
+        btn.classList.toggle('text-[#3182F6]', active);
+        btn.classList.toggle('bg-[#E8F3FF]/60', active);
+        btn.classList.toggle('text-[#8B95A1]', !active);
+      });
+
+      const container = document.getElementById('viewContainer');
+      const closingBar = document.getElementById('orderClosingBar');
+
+      if (ui.tab === 'home') {
+        closingBar.classList.add('hidden');
+        container.innerHTML = renderHome();
+      } else if (ui.tab === 'orders') {
+        closingBar.classList.remove('hidden');
+        container.innerHTML = renderOrders();
+        updateClosingBar();
+      } else if (ui.tab === 'inout') {
+        closingBar.classList.add('hidden');
+        container.innerHTML = renderInOut();
+      } else {
+        closingBar.classList.add('hidden');
+        container.innerHTML = renderInventory();
+      }
+
+      bindViewEvents();
+      refreshIcons();
+    }
+
+    function renderSetupBanner() {
+      if (cfg.apiUrl && state.connected) return '';
+      return `
+        <button id="bannerOpenSettings" class="w-full card p-3.5 bg-[#FFF5E5] border-[#FDE68A] text-left flex items-center gap-3 mb-3.5">
+          <div class="w-9 h-9 rounded-xl bg-[#D97706] text-white flex items-center justify-center shrink-0">
+            <i data-lucide="plug" class="w-4 h-4"></i>
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="text-[13.5px] font-extrabold text-[#92400E]">${cfg.apiUrl ? '시트 연결을 확인해 주세요' : 'Apps Script URL 연결이 필요합니다'}</div>
+            <div class="text-[11.5px] text-[#B45309] leading-snug">${cfg.apiUrl ? esc(state.lastError || '탭하여 URL 또는 PIN 설정 확인') : '배포한 웹 앱 /exec 주소를 한 번만 입력하면 완료'}</div>
+          </div>
+          <i data-lucide="chevron-right" class="w-4 h-4 text-[#D97706] shrink-0"></i>
+        </button>
+      `;
+    }
+
+    function renderHome() {
+      const kpi = computeKpis();
+      const urgent = [];
+      kpi.overdueOrders.forEach(({ order, catKey }) => urgent.push({
+        badge: '입고지연', cls: 'badge-red', title: order.item,
+        sub: `${ORDER_CAT_MAP[catKey].label} · 예정 ${(order.expectedDate || '').slice(5)}`,
+        act: 'jump-order', subTab: catKey, filter: 'overdue'
+      }));
+      kpi.billingOrders.forEach(({ order, catKey }) => urgent.push({
+        badge: '청구필요', cls: 'badge-amber', title: order.item,
+        sub: `${ORDER_CAT_MAP[catKey].label} · ${won(orderSupplyAmount(order))}`,
+        act: 'jump-order', subTab: catKey, filter: 'billing'
+      }));
+      kpi.pendingEcount.forEach((o) => urgent.push({
+        badge: '전표미처리', cls: 'badge-purple', title: o.item,
+        sub: `${o.vendor} → ${o.destination || '현장'} · ${fmt(o.qty)}개`,
+        act: 'jump-out'
+      }));
+
+      return `
+        <div class="space-y-3.5">
+          ${renderSetupBanner()}
+          <div class="card p-4 bg-gradient-to-br from-[#3182F6] via-[#2574EE] to-[#1B64DA] text-white border-0 shadow-lg shadow-blue-500/25">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[12.5px] font-semibold text-blue-100">${CURRENT_MONTH} 통합 합계 (총 구매금액)</span>
+              <button data-home-action="go-orders" class="text-[11.5px] font-bold bg-white/15 hover:bg-white/25 px-2.5 py-1 rounded-full transition">주문 전체</button>
+            </div>
+            <div class="text-[30px] font-extrabold tracking-tight mt-1 tabular-nums leading-tight">${won(kpi.totalSum)}</div>
+            <div class="text-[11.5px] text-blue-100/95 mt-1 tabular-nums font-medium">
+              공급가 <span class="font-bold text-white">${won(kpi.supplySum)}</span>
+              <span class="mx-1 opacity-60">+</span>
+              부가세(10%) <span class="font-bold text-white">${won(kpi.vatSum)}</span>
+            </div>
+            <div class="mt-3.5 pt-3 border-t border-white/20 grid grid-cols-2 gap-2">
+              ${kpi.catStats.map((c, idx) => `
+                <button class="hero-cat-btn ${kpi.catStats.length % 2 === 1 && idx === kpi.catStats.length - 1 ? 'col-span-2' : ''}" data-jump-cat="${c.key}">
+                  <div class="flex items-center justify-between gap-1">
+                    <span class="flex items-center gap-1.5 text-[11px] font-semibold text-blue-50 truncate">
+                      <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background:${c.dot};"></span>
+                      <span class="truncate">${c.label}</span>
+                    </span>
+                    <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-white/70 shrink-0"></i>
+                  </div>
+                  <div class="text-[15.5px] font-extrabold text-white mt-1.5 tabular-nums">${won(c.total)}</div>
+                  <div class="text-[10.5px] text-blue-100/85 mt-0.5 tabular-nums">${c.count}건 · 미입고 ${c.pendingCount}건</div>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <button data-home-action="ocr" class="card card-press p-3.5 text-left flex flex-col gap-2 bg-[#E8F3FF] border-[#CFE5FF]">
+              <div class="w-9 h-9 rounded-xl bg-[#3182F6] text-white flex items-center justify-center"><i data-lucide="camera" class="w-5 h-5"></i></div>
+              <div>
+                <div class="text-[14px] font-extrabold text-[#191F28]">사진 찍어 자동입력</div>
+                <div class="text-[11.5px] text-[#4E5968] mt-0.5">Gemini OCR 검수 후 저장</div>
+              </div>
+            </button>
+            <button data-home-action="manual" class="card card-press p-3.5 text-left flex flex-col gap-2">
+              <div class="w-9 h-9 rounded-xl bg-[#F2F4F6] text-[#191F28] flex items-center justify-center"><i data-lucide="pen-line" class="w-5 h-5"></i></div>
+              <div>
+                <div class="text-[14px] font-extrabold text-[#191F28]">직접 입력</div>
+                <div class="text-[11.5px] text-[#6B7684] mt-0.5">품명 자동 기억 지원</div>
+              </div>
+            </button>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2.5">
+            <button data-home-action="go-pending-orders" class="card card-press p-3 text-left">
+              <div class="text-[11.5px] font-semibold text-[#6B7684]">미입고 주문</div>
+              <div class="text-[22px] font-extrabold text-[#191F28] mt-1 tabular-nums">${kpi.pendingTotal}<span class="text-[12px] font-bold text-[#6B7684] ml-0.5">건</span></div>
+              <div class="text-[10.5px] text-[#8B95A1] mt-1 font-medium">전체 거래처 합산</div>
+            </button>
+            <button data-home-action="go-pending-ecount" class="card card-press p-3 text-left">
+              <div class="text-[11.5px] font-semibold text-[#6B7684]">이카운트 미처리</div>
+              <div class="text-[22px] font-extrabold ${kpi.pendingEcount.length > 0 ? 'text-[#6B5CE7]' : 'text-[#00A862]'} mt-1 tabular-nums">${kpi.pendingEcount.length}<span class="text-[12px] font-bold text-[#6B7684] ml-0.5">건</span></div>
+              <div class="text-[10.5px] text-[#8B95A1] mt-1 font-medium">출고 전표 대기</div>
+            </button>
+            <button data-home-action="go-low-stock" class="card card-press p-3 text-left">
+              <div class="text-[11.5px] font-semibold text-[#6B7684]">재고 0 이하</div>
+              <div class="text-[22px] font-extrabold ${kpi.lowStockRows.length > 0 ? 'text-[#F04452]' : 'text-[#00A862]'} mt-1 tabular-nums">${kpi.lowStockRows.length}<span class="text-[12px] font-bold text-[#6B7684] ml-0.5">품목</span></div>
+              <div class="text-[10.5px] text-[#8B95A1] mt-1 font-medium">재고현황 기준</div>
+            </button>
+          </div>
+
+          <div class="card overflow-hidden">
+            <div class="px-4 pt-3.5 pb-2.5 flex items-center justify-between border-b border-gray-100">
+              <div class="flex items-center gap-1.5">
+                <i data-lucide="bell-ring" class="w-4 h-4 text-[#F04452]"></i>
+                <h2 class="text-[14.5px] font-extrabold text-[#191F28]">확인 필요한 항목</h2>
+                <span class="badge ${urgent.length ? 'badge-red' : 'badge-green'} ml-0.5">${urgent.length}</span>
+              </div>
+              <span class="text-[11.5px] text-[#8B95A1]">지연·청구·전표</span>
+            </div>
+            ${urgent.length === 0 ? `
+              <div class="p-6 text-center text-[13px] text-[#8B95A1]">확인 필요한 항목이 없습니다.</div>
+            ` : `
+              <div class="divide-y divide-gray-100">
+                ${urgent.slice(0, 6).map((u) => `
+                  <button class="w-full px-4 py-3 text-left flex items-center justify-between gap-2.5 hover:bg-[#F9FAFB]" data-alert-act="${u.act}" data-subtab="${u.subTab || ''}" data-filter="${u.filter || ''}">
+                    <div class="min-w-0 flex-1">
+                      <div class="flex items-center gap-1.5 mb-0.5">
+                        <span class="badge ${u.cls} !text-[10.5px] !py-0.5 !px-1.5">${u.badge}</span>
+                        <span class="text-[13.5px] font-bold text-[#191F28] truncate">${esc(u.title)}</span>
+                      </div>
+                      <div class="text-[12px] text-[#6B7684] truncate">${esc(u.sub)}</div>
+                    </div>
+                    <i data-lucide="chevron-right" class="w-4 h-4 text-[#B0B8C1] shrink-0"></i>
+                  </button>
+                `).join('')}
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderOrders() {
+      const cat = ui.orderSubTab;
+      const isMold = cat === 'mold';
+      const baseList = state.orders[cat] || [];
+      const counts = {
+        all: baseList.length,
+        pending: baseList.filter((o) => !o.completedDate).length,
+        overdue: baseList.filter(isOverdue).length,
+        billing: baseList.filter(needsBilling).length,
+        done: baseList.filter((o) => Boolean(o.completedDate)).length
+      };
+      const items = baseList
+        .filter((o) => {
+          if (ui.orderFilter === 'pending') return !o.completedDate;
+          if (ui.orderFilter === 'overdue') return isOverdue(o);
+          if (ui.orderFilter === 'billing') return needsBilling(o);
+          if (ui.orderFilter === 'done') return Boolean(o.completedDate);
+          return true;
+        })
+        .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
+      return `
+        <div class="space-y-3">
+          <div class="chip-scroll-row">
+            ${ORDER_CATEGORIES.map((c) => {
+              const active = cat === c.key;
+              return `<button data-order-sub="${c.key}" class="chip chip-blue ${active ? 'active' : ''} flex items-center gap-1.5 !py-2 !px-3.5">
+                <span>${c.pill}</span>
+                <span class="text-[11.5px] font-extrabold ${active ? 'text-blue-100' : 'text-[#8B95A1]'}">${(state.orders[c.key] || []).length}</span>
+              </button>`;
+            }).join('')}
+          </div>
+
+          <div class="chip-scroll-row">
+            ${[['all','전체',counts.all],['pending','미입고',counts.pending],['overdue','입고지연',counts.overdue],['billing','청구필요',counts.billing],['done','입고완료',counts.done]].map(([k,l,n]) =>
+              `<button data-order-filter="${k}" class="chip ${ui.orderFilter === k ? 'active' : ''} !text-[12px] !py-1.5 !px-3">${l} <span class="opacity-75 font-bold">${n}</span></button>`
+            ).join('')}
+          </div>
+
+          <div class="space-y-2.5">
+            ${items.length === 0 ? `
+              <div class="card p-8 text-center">
+                <div class="text-[14px] font-bold text-[#4E5968]">등록된 2027 내역이 없습니다</div>
+                <div class="text-[12px] text-[#8B95A1] mt-1">우측 하단 등록 버튼으로 첫 내역을 추가해 보세요</div>
+              </div>
+            ` : items.map((o) => {
+              const overdue = isOverdue(o);
+              const billing = needsBilling(o);
+              const lineAmt = (Number(o.qty) || 0) * (Number(o.unitPrice) || 0);
+              const totalAmt = orderSupplyAmount(o);
+              return `
+                <div class="card card-press p-4" data-edit-type="${cat}" data-edit-row="${o.row}">
+                  <div class="flex items-start justify-between gap-2">
+                    <div class="min-w-0 flex-1">
+                      <div class="flex items-center flex-wrap gap-1.5 mb-1.5">
+                        <span class="text-[11.5px] font-semibold text-[#8B95A1] tabular-nums">${esc(o.date)}</span>
+                        <span class="badge badge-gray !text-[10.5px] !py-0.5 !px-1.5">${esc(o.vendor || ORDER_CAT_MAP[cat].label)}</span>
+                        ${o.completedDate ? `<span class="badge badge-green !text-[10.5px] !py-0.5 !px-1.5">입고완료</span>` : overdue ? `<span class="badge badge-red !text-[10.5px] !py-0.5 !px-1.5">입고지연</span>` : `<span class="badge badge-blue !text-[10.5px] !py-0.5 !px-1.5">미입고</span>`}
+                        ${o.heatTreat ? `<span class="badge badge-purple !text-[10.5px] !py-0.5 !px-1.5">열처리</span>` : ''}
+                        ${billing ? `<span class="badge badge-amber !text-[10.5px] !py-0.5 !px-1.5">청구필요</span>` : ''}
+                      </div>
+                      <h3 class="text-[15px] font-extrabold text-[#191F28] leading-snug">${esc(o.item)}</h3>
+                    </div>
+                    <button class="text-[12px] font-bold text-[#3182F6] bg-[#E8F3FF] px-2.5 py-1 rounded-lg shrink-0" data-edit-type="${cat}" data-edit-row="${o.row}">수정</button>
+                  </div>
+                  <div class="mt-3 bg-[#F9FAFB] rounded-xl p-2.5 text-[12.5px] tabular-nums space-y-1">
+                    <div class="flex items-center justify-between">
+                      <span class="text-[#6B7684]">수량 ${fmt(o.qty)} × 단가 ${fmt(o.unitPrice)}원</span>
+                      <span class="font-bold text-[#191F28]">${won(lineAmt)}</span>
+                    </div>
+                    ${isMold ? `
+                      <div class="flex items-center justify-between text-[12px]">
+                        <span class="text-[#6B7684]">재료비</span>
+                        <span class="font-semibold text-[#4E5968]">+ ${won(o.materialCost || 0)}</span>
+                      </div>
+                      <div class="pt-1 border-t border-gray-200/70 flex items-center justify-between">
+                        <span class="text-[#4E5968] font-semibold">공급가 소계</span>
+                        <span class="font-extrabold text-[#3182F6]">${won(totalAmt)}</span>
+                      </div>
+                    ` : ''}
+                  </div>
+                  <div class="mt-2.5 flex items-center justify-between text-[12px]">
+                    <div class="text-[#6B7684] tabular-nums">
+                      ${o.completedDate ? `입고완료일 <span class="font-bold text-[#00A862]">${esc(o.completedDate)}</span>` : `입고예정일 <span class="font-bold ${overdue ? 'text-[#F04452]' : 'text-[#191F28]'}">${esc(o.expectedDate || '미정')}</span>`}
+                    </div>
+                    ${o.note ? `<span class="text-[#8B95A1] truncate max-w-[165px]">${esc(o.note)}</span>` : ''}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function updateClosingBar() {
+      const cat = ui.orderSubTab;
+      const list = (state.orders[cat] || []).filter((o) => !o.date || o.date.startsWith(CURRENT_MONTH));
+      const supply = list.reduce((a, o) => a + orderSupplyAmount(o), 0);
+      const vat = Math.round(supply * 0.1);
+      document.getElementById('closingLabel').textContent = `${CURRENT_MONTH} ${ORDER_CAT_MAP[cat].label} 마감 합계`;
+      document.getElementById('closingCount').textContent = `${list.length}건`;
+      document.getElementById('closingSupply').textContent = won(supply);
+      document.getElementById('closingVat').textContent = won(vat);
+      document.getElementById('closingTotal').textContent = won(supply + vat);
+    }
+
+    function renderInOut() {
+      const isIn = ui.inoutSubTab === 'in';
+      const pendingOut = state.outbounds.filter((o) => !o.ecountDone).length;
+      const iq = ui.inoutSearch.trim().toLowerCase();
+      const matchInOut = (r) => {
+        if (!iq) return true;
+        return [r.vendor, r.item, r.note, r.destination, r.date].some((v) => String(v || '').toLowerCase().includes(iq));
+      };
+      const inList = [...state.inbounds].filter(matchInOut).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      let outList = [...state.outbounds].filter(matchInOut).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      if (ui.outEcountFilter === 'pending') outList = outList.filter((o) => !o.ecountDone);
+      if (ui.outEcountFilter === 'done') outList = outList.filter((o) => o.ecountDone);
+
+      return `
+        <div class="space-y-3">
+          <div class="bg-[#E5E8EB]/80 p-1 rounded-2xl grid grid-cols-2 gap-1">
+            <button data-inout-sub="in" class="py-2 rounded-xl text-[13.5px] font-bold transition ${isIn ? 'bg-white text-[#191F28] shadow-sm' : 'text-[#6B7684]'}">입고 (${state.inbounds.length})</button>
+            <button data-inout-sub="out" class="py-2 rounded-xl text-[13.5px] font-bold transition ${!isIn ? 'bg-white text-[#191F28] shadow-sm' : 'text-[#6B7684]'}">출고 (${state.outbounds.length})${pendingOut ? ` <span class="text-[#6B5CE7]">• ${pendingOut}</span>` : ''}</button>
+          </div>
+          <div class="relative">
+            <i data-lucide="search" class="w-4 h-4 text-[#8B95A1] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input id="inoutSearchInput" type="search" value="${esc(ui.inoutSearch)}" placeholder="${isIn ? '입고 거래처, 품목명, 비고 검색...' : '출고 거래처, 품목명, 출고처, 비고 검색...'}" class="w-full bg-white border border-gray-200 rounded-2xl pl-10 pr-9 py-2.5 text-[14px] font-medium outline-none focus:border-[#3182F6]" />
+            ${ui.inoutSearch ? `<button id="btnClearInOutSearch" type="button" class="absolute right-3 top-1/2 -translate-y-1/2 text-[#8B95A1] hover:text-[#4E5968] p-1" aria-label="검색어 지우기"><i data-lucide="x" class="w-4 h-4"></i></button>` : ''}
+          </div>
+          ${!isIn ? `
+            <div class="chip-scroll-row">
+              <button data-ecount-filter="all" class="chip chip-blue ${ui.outEcountFilter === 'all' ? 'active' : ''}">전체 ${state.outbounds.length}</button>
+              <button data-ecount-filter="pending" class="chip chip-blue ${ui.outEcountFilter === 'pending' ? 'active' : ''}">전표 미처리 ${pendingOut}</button>
+              <button data-ecount-filter="done" class="chip chip-blue ${ui.outEcountFilter === 'done' ? 'active' : ''}">전표 완료 ${state.outbounds.length - pendingOut}</button>
+            </div>
+          ` : ''}
+          <div class="space-y-2.5">
+            ${isIn ? (
+              inList.length === 0 ? `<div class="card p-8 text-center text-[13.5px] text-[#8B95A1]">입고 내역이 없습니다</div>` :
+              inList.map((r) => `
+                <div class="card card-press p-4" data-edit-type="in" data-edit-row="${r.row}">
+                  <div class="flex items-start justify-between gap-2">
+                    <div class="min-w-0 flex-1">
+                      <div class="flex items-center gap-1.5 mb-1">
+                        <span class="text-[11.5px] font-semibold text-[#8B95A1] tabular-nums">${esc(r.date)}</span>
+                        <span class="badge badge-gray !text-[10.5px] !py-0.5 !px-1.5">${esc(r.vendor)}</span>
+                      </div>
+                      <h3 class="text-[14.5px] font-extrabold text-[#191F28] truncate">${esc(r.item)}</h3>
+                      ${r.note ? `<div class="text-[12px] text-[#6B7684] mt-1">${esc(r.note)}</div>` : ''}
+                    </div>
+                    <div class="text-right shrink-0">
+                      <div class="text-[16px] font-extrabold text-[#3182F6] tabular-nums">+${fmt(r.qty)}</div>
+                      <button class="mt-1.5 text-[11.5px] font-bold text-[#4E5968] bg-[#F2F4F6] px-2.5 py-1 rounded-lg" data-edit-type="in" data-edit-row="${r.row}">수정</button>
+                    </div>
+                  </div>
+                </div>
+              `).join('')
+            ) : (
+              outList.length === 0 ? `<div class="card p-8 text-center text-[13.5px] text-[#8B95A1]">출고 내역이 없습니다</div>` :
+              outList.map((r) => `
+                <div class="card p-4">
+                  <div class="flex items-start justify-between gap-2">
+                    <div class="min-w-0 flex-1" data-edit-type="out" data-edit-row="${r.row}" style="cursor:pointer;">
+                      <div class="flex items-center flex-wrap gap-1.5 mb-1">
+                        <span class="text-[11.5px] font-semibold text-[#8B95A1] tabular-nums">${esc(r.date)}</span>
+                        <span class="badge badge-gray !text-[10.5px] !py-0.5 !px-1.5">${esc(r.vendor)}</span>
+                        <span class="badge badge-amber !text-[10.5px] !py-0.5 !px-1.5">→ ${esc(r.destination || '현장')}</span>
+                      </div>
+                      <h3 class="text-[14.5px] font-extrabold text-[#191F28] truncate">${esc(r.item)}</h3>
+                      ${r.note ? `<div class="text-[12px] text-[#6B7684] mt-1">${esc(r.note)}</div>` : ''}
+                    </div>
+                    <div class="text-right shrink-0">
+                      <div class="text-[16px] font-extrabold text-[#F04452] tabular-nums">-${fmt(r.qty)}</div>
+                      <button class="mt-1.5 text-[11.5px] font-bold text-[#4E5968] bg-[#F2F4F6] px-2.5 py-1 rounded-lg" data-edit-type="out" data-edit-row="${r.row}">수정</button>
+                    </div>
+                  </div>
+                  <div class="mt-3 pt-2.5 border-t border-gray-100 flex items-center justify-between gap-2">
+                    <span class="text-[11.5px] text-[#8B95A1]">원터치 전표 상태 전환</span>
+                    <button data-toggle-ecount="${r.row}" data-next-val="${r.ecountDone ? '0' : '1'}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-bold transition ${r.ecountDone ? 'bg-[#E7F8F0] text-[#00A862] border border-[#BFEAD5]' : 'bg-[#F1EFFF] text-[#6B5CE7] border border-[#DDD6FE]'}">
+                      <i data-lucide="${r.ecountDone ? 'check-circle-2' : 'circle-dashed'}" class="w-3.5 h-3.5"></i>
+                      <span>${r.ecountDone ? '이카운트 전표처리 완료' : '이카운트 전표처리'}</span>
+                    </button>
+                  </div>
+                </div>
+              `).join('')
+            )}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderInventory() {
+      const lastDateMap = new Map();
+      const touchDate = (v, item, dt) => {
+        const d = String(dt || '').trim();
+        if (!d) return;
+        const k = `${normName(v)}||${normName(item)}`;
+        const prev = lastDateMap.get(k) || '';
+        if (d > prev) lastDateMap.set(k, d);
+      };
+      state.inbounds.forEach((r) => touchDate(r.vendor, r.item, r.date));
+      state.outbounds.forEach((r) => touchDate(r.vendor, r.item, r.date));
+
+      const enriched = state.inventory.map((r) => {
+        const k = `${normName(r.vendor)}||${normName(r.item)}`;
+        return { ...r, lastDate: lastDateMap.get(k) || '' };
+      });
+
+      const stockedOnly = enriched.filter((r) => (Number(r.currentQty) || 0) > 0);
+      const basePool = ui.invShowZero ? enriched : stockedOnly;
+      const vendors = ['전체', ...Array.from(new Set(basePool.map((r) => r.vendor).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'ko'))];
+      if (!vendors.includes(ui.invVendor)) ui.invVendor = '전체';
+
+      const q = ui.invSearch.trim().toLowerCase();
+      const rows = basePool.filter((r) => {
+        if (ui.invVendor !== '전체' && r.vendor !== ui.invVendor) return false;
+        if (q && !(String(r.vendor || '').toLowerCase().includes(q) || String(r.item || '').toLowerCase().includes(q))) return false;
+        return true;
+      }).sort((a, b) => {
+        if (a.lastDate !== b.lastDate) {
+          if (!a.lastDate) return 1;
+          if (!b.lastDate) return -1;
+          return b.lastDate.localeCompare(a.lastDate);
+        }
+        const qa = Number(a.currentQty) || 0;
+        const qb = Number(b.currentQty) || 0;
+        if (qb !== qa) return qb - qa;
+        const vc = String(a.vendor || '').localeCompare(String(b.vendor || ''), 'ko');
+        if (vc !== 0) return vc;
+        return String(a.item || '').localeCompare(String(b.item || ''), 'ko');
+      });
+
+      const zeroCnt = enriched.length - stockedOnly.length;
+
+      return `
+        <div class="space-y-3">
+          <div class="card px-4 py-3 flex items-center justify-between gap-2">
+            <div class="text-[13px] font-bold text-[#191F28] tabular-nums">
+              보유 품목 <span class="text-[#3182F6]">${stockedOnly.length}</span>개${ui.invShowZero ? ` <span class="text-[11.5px] text-[#8B95A1] font-semibold">(전체 ${enriched.length})</span>` : ''}
+            </div>
+            <button id="btnToggleZeroStock" class="chip !text-[11.5px] !py-1 !px-2.5 ${ui.invShowZero ? 'active' : ''}">
+              재고 0 포함${zeroCnt > 0 ? ` (${zeroCnt})` : ''}
+            </button>
+          </div>
+          <div class="relative">
+            <i data-lucide="search" class="w-4 h-4 text-[#8B95A1] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input id="invSearchInput" type="search" value="${esc(ui.invSearch)}" placeholder="거래처 또는 품명 검색..." class="w-full bg-white border border-gray-200 rounded-2xl pl-10 pr-4 py-2.5 text-[14px] font-medium outline-none focus:border-[#3182F6]" />
+          </div>
+          <div class="chip-scroll-row">
+            ${vendors.map((v) => `<button data-inv-vendor="${esc(v)}" class="chip ${ui.invVendor === v ? 'active' : ''}">${esc(v)}</button>`).join('')}
+          </div>
+          <div class="space-y-2">
+            ${rows.length === 0 ? `<div class="card p-8 text-center text-[13.5px] text-[#8B95A1]">${!state.connected ? '시트 연결 후 재고가 표시됩니다' : ui.invShowZero ? '검색 결과가 없습니다' : '현재고 0 초과 품목이 없습니다'}</div>` :
+              rows.map((r) => {
+                const isLow = Number(r.currentQty) <= 0;
+                const recentLabel = r.lastDate ? `최근 ${r.lastDate.length >= 10 ? r.lastDate.slice(5) : r.lastDate}` : '';
+                return `
+                  <div class="card card-press p-3.5 ${isLow ? '!border-[#F8B4BA] !bg-[#FFF8F9]' : ''}" data-edit-stock-row="${r.row}">
+                    <div class="flex items-start justify-between gap-2 mb-2.5">
+                      <div class="min-w-0 flex-1">
+                        <div class="flex items-center flex-wrap gap-1.5 mb-0.5">
+                          <span class="badge badge-gray !text-[10.5px] !py-0.5 !px-1.5">${esc(r.vendor)}</span>
+                          ${isLow ? `<span class="badge badge-red !text-[10.5px] !py-0.5 !px-1.5">재고 0 이하</span>` : ''}
+                          ${recentLabel ? `<span class="text-[11px] font-semibold text-[#8B95A1] tabular-nums">${esc(recentLabel)}</span>` : ''}
+                        </div>
+                        <h3 class="text-[14.5px] font-extrabold text-[#191F28] truncate">${esc(r.item)}</h3>
+                      </div>
+                      <div class="text-right shrink-0">
+                        <div class="text-[10.5px] font-semibold text-[#8B95A1]">현재고</div>
+                        <div class="text-[18px] font-extrabold tabular-nums ${isLow ? 'text-[#F04452]' : 'text-[#191F28]'}">${fmt(r.currentQty)}</div>
+                      </div>
+                    </div>
+                    <div class="grid grid-cols-3 gap-1.5 bg-white/80 rounded-xl p-2 border border-gray-100 text-center tabular-nums text-[12px]">
+                      <div><div class="text-[10.5px] text-[#8B95A1]">기초재고</div><div class="font-bold text-[#4E5968]">${fmt(r.baseQty)}</div></div>
+                      <div class="border-x border-gray-100"><div class="text-[10.5px] text-[#8B95A1]">총입고</div><div class="font-bold text-[#3182F6]">+${fmt(r.inQty)}</div></div>
+                      <div><div class="text-[10.5px] text-[#8B95A1]">총출고</div><div class="font-bold text-[#F04452]">-${fmt(r.outQty)}</div></div>
+                    </div>
+                  </div>
+                `;
+              }).join('')
+            }
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // View Events
+    // =========================================================================
+    function bindViewEvents() {
+      const bSet = document.getElementById('bannerOpenSettings');
+      if (bSet) bSet.addEventListener('click', openSettingsModal);
+
+      document.querySelectorAll('[data-jump-cat]').forEach((el) => el.addEventListener('click', () => {
+        ui.tab = 'orders'; ui.orderSubTab = el.dataset.jumpCat; ui.orderFilter = 'all'; render();
+      }));
+
+      document.querySelectorAll('[data-home-action]').forEach((el) => el.addEventListener('click', () => {
+        const a = el.dataset.homeAction;
+        if (a === 'ocr') openOcrSheet('mold');
+        else if (a === 'manual') openEditModal('mold', null);
+        else if (a === 'go-orders') { ui.tab = 'orders'; ui.orderFilter = 'all'; render(); }
+        else if (a === 'go-pending-orders') { ui.tab = 'orders'; ui.orderFilter = 'pending'; render(); }
+        else if (a === 'go-pending-ecount') { ui.tab = 'inout'; ui.inoutSubTab = 'out'; ui.outEcountFilter = 'pending'; render(); }
+        else if (a === 'go-low-stock') { ui.tab = 'inventory'; ui.invVendor = '전체'; ui.invSearch = ''; render(); }
+      }));
+
+      document.querySelectorAll('[data-alert-act]').forEach((el) => el.addEventListener('click', () => {
+        if (el.dataset.alertAct === 'jump-order') {
+          ui.tab = 'orders'; ui.orderSubTab = el.dataset.subtab; ui.orderFilter = el.dataset.filter; render();
+        } else {
+          ui.tab = 'inout'; ui.inoutSubTab = 'out'; ui.outEcountFilter = 'pending'; render();
+        }
+      }));
+
+      document.querySelectorAll('[data-order-sub]').forEach((el) => el.addEventListener('click', () => {
+        ui.orderSubTab = el.dataset.orderSub; render();
+      }));
+      document.querySelectorAll('[data-order-filter]').forEach((el) => el.addEventListener('click', () => {
+        ui.orderFilter = el.dataset.orderFilter; render();
+      }));
+      document.querySelectorAll('[data-inout-sub]').forEach((el) => el.addEventListener('click', () => {
+        ui.inoutSubTab = el.dataset.inoutSub; render();
+      }));
+      document.querySelectorAll('[data-ecount-filter]').forEach((el) => el.addEventListener('click', () => {
+        ui.outEcountFilter = el.dataset.ecountFilter; render();
+      }));
+
+      document.querySelectorAll('[data-toggle-ecount]').forEach((el) => el.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const row = Number(el.dataset.toggleEcount);
+        const nextVal = el.dataset.nextVal === '1';
+        const res = await apiPost({ action: 'toggle_ecount', row, ecountDone: nextVal });
+        if (res && res.ok) {
+          showToast(nextVal ? '이카운트 전표처리 완료' : '전표 미처리로 변경');
+          await apiGet();
+        }
+      }));
+
+      document.querySelectorAll('[data-edit-row]').forEach((el) => el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const t = el.dataset.editType;
+        const row = Number(el.dataset.editRow);
+        const src = isOrderType(t) ? state.orders[t] : (t === 'in' ? state.inbounds : state.outbounds);
+        const item = (src || []).find((x) => x.row === row);
+        if (item) openEditModal(t, item);
+      }));
+
+      const ioSearchEl = document.getElementById('inoutSearchInput');
+      if (ioSearchEl) ioSearchEl.addEventListener('input', (e) => {
+        ui.inoutSearch = e.target.value;
+        const pos = e.target.selectionStart;
+        render();
+        const n = document.getElementById('inoutSearchInput');
+        if (n) { n.focus(); n.setSelectionRange(pos, pos); }
+      });
+      const clearIoBtn = document.getElementById('btnClearInOutSearch');
+      if (clearIoBtn) clearIoBtn.addEventListener('click', () => {
+        ui.inoutSearch = '';
+        render();
+      });
+
+      const searchEl = document.getElementById('invSearchInput');
+      if (searchEl) searchEl.addEventListener('input', (e) => {
+        ui.invSearch = e.target.value;
+        const pos = e.target.selectionStart;
+        render();
+        const n = document.getElementById('invSearchInput');
+        if (n) { n.focus(); n.setSelectionRange(pos, pos); }
+      });
+
+      const zeroToggleBtn = document.getElementById('btnToggleZeroStock');
+      if (zeroToggleBtn) zeroToggleBtn.addEventListener('click', () => {
+        ui.invShowZero = !ui.invShowZero;
+        render();
+      });
+
+      document.querySelectorAll('[data-inv-vendor]').forEach((el) => el.addEventListener('click', () => {
+        ui.invVendor = el.dataset.invVendor; render();
+      }));
+
+      document.querySelectorAll('[data-edit-stock-row]').forEach((el) => el.addEventListener('click', () => {
+        const r = state.inventory.find((x) => x.row === Number(el.dataset.editStockRow));
+        if (r) openStockModal(r);
+      }));
+    }
+
+    // =========================================================================
+    // Live Camera / Gallery OCR Flow (action: 'ocr_parse')
+    // =========================================================================
+    function openOcrSheet(defaultType = 'mold') {
+      ocrState = { step: 'setup', targetType: defaultType, previewUrl: null, header: { vendor: ORDER_CAT_MAP[defaultType]?.defaultVendor || '', date: TODAY, note: '' }, items: [] };
+      renderOcrSheet();
+      openSheet('ocrSheet');
+    }
+
+    async function runLiveOcr(file) {
+      const reader = new FileReader();
+      reader.onload = async () => {
+        ocrState.previewUrl = reader.result;
+        ocrState.step = 'scanning';
+        renderOcrSheet();
+
+        const res = await apiPost({
+          action: 'ocr_parse',
+          targetType: targetTypeLabel(ocrState.targetType),
+          imageBase64: reader.result,
+          mimeType: file.type || 'image/jpeg'
+        });
+
+        if (!res || !res.ok) {
+          ocrState.step = 'setup';
+          renderOcrSheet();
+          if (res && res.error) showToast(res.error, true);
+          return;
+        }
+
+        const parsed = res.items || [];
+        if (parsed.length === 0) {
+          showToast('문서에서 품목을 찾지 못했습니다. 직접 입력해주세요', true);
+          ocrState.items = [{ item: '', qty: 1, unitPrice: 0, materialCost: 0, destination: '', note: '', warn: true }];
+        } else {
+          const first = parsed[0];
+          ocrState.header.vendor = first.vendor || ORDER_CAT_MAP[ocrState.targetType]?.defaultVendor || '';
+          ocrState.header.date = first.date || TODAY;
+          ocrState.header.note = first.note || '';
+          ocrState.items = parsed.map((p) => ({
+            item: p.itemName || '',
+            qty: Number(p.qty) || 1,
+            unitPrice: Number(p.unitPrice) || 0,
+            materialCost: 0,
+            destination: '',
+            heatTreat: false,
+            note: p.note || '',
+            warn: !p.itemName
+          }));
+        }
+        ocrState.step = 'review';
+        renderOcrSheet();
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function renderOcrSheet() {
+      const titleEl = document.getElementById('ocrTitle');
+      const body = document.getElementById('ocrBody');
+      const footer = document.getElementById('ocrFooter');
+
+      if (ocrState.step === 'setup') {
+        titleEl.textContent = '사진 자동 입력 (1/2)';
+        footer.classList.add('hidden');
+        body.innerHTML = `
+          <div class="space-y-4">
+            <div>
+              <label class="field-label">등록 대상 선택</label>
+              <div class="grid grid-cols-2 gap-2">
+                ${[...ORDER_CATEGORIES.map((c) => [c.key, c.label]), ['in', '입고'], ['out', '출고']].map(([t, l]) => `
+                  <button data-ocr-target="${t}" class="py-2.5 px-2.5 rounded-xl text-[12.5px] font-bold border transition ${ocrState.targetType === t ? 'bg-[#E8F3FF] text-[#3182F6] border-[#3182F6]' : 'bg-[#F4F6F8] text-[#4E5968] border-transparent'}">${l}</button>
+                `).join('')}
+              </div>
+            </div>
+            <div class="border-2 border-dashed border-[#CBD5E1] bg-[#F8FAFC] rounded-2xl p-6 text-center space-y-3">
+              <div class="w-12 h-12 rounded-2xl bg-[#E8F3FF] text-[#3182F6] flex items-center justify-center mx-auto"><i data-lucide="camera" class="w-6 h-6"></i></div>
+              <div class="text-[14.5px] font-extrabold text-[#191F28]">거래명세서·발주서 촬영/선택</div>
+              <div class="text-[12px] text-[#6B7684]">Gemini가 인식한 뒤 저장 전에 오타·품명을 검수합니다</div>
+              <label class="btn-primary py-3 px-4 text-[14px] flex items-center justify-center gap-1.5 cursor-pointer">
+                <i data-lucide="upload" class="w-4 h-4"></i>
+                <span>사진 찍기 / 앨범에서 선택</span>
+                <input id="ocrFileInput" type="file" accept="image/*" capture="environment" class="hidden" />
+              </label>
+            </div>
+          </div>
+        `;
+        body.querySelectorAll('[data-ocr-target]').forEach((b) => b.addEventListener('click', () => { ocrState.targetType = b.dataset.ocrTarget; renderOcrSheet(); }));
+        document.getElementById('ocrFileInput').addEventListener('change', (e) => {
+          const f = e.target.files && e.target.files[0];
+          if (f) runLiveOcr(f);
+        });
+      } else if (ocrState.step === 'scanning') {
+        titleEl.textContent = '문서 인식 중…';
+        footer.classList.add('hidden');
+        body.innerHTML = `
+          <div class="space-y-4 py-2">
+            <div class="relative rounded-2xl overflow-hidden bg-[#191F28] p-3">
+              <img src="${ocrState.previewUrl}" alt="촬영 문서" class="w-full max-h-60 object-contain rounded-xl opacity-90" />
+              <div class="scan-laser"></div>
+            </div>
+            <div class="text-center text-[14px] font-extrabold text-[#3182F6]">Gemini로 거래처·품목·수량 추출 중…</div>
+          </div>
+        `;
+      } else {
+        const t = ocrState.targetType;
+        const isOrder = isOrderType(t);
+        titleEl.textContent = `인식 결과 검수 (${targetTypeLabel(t)})`;
+        const sumSup = isOrder ? ocrState.items.reduce((s, it) => s + ((Number(it.qty) || 0) * (Number(it.unitPrice) || 0)) + (Number(it.materialCost) || 0), 0) : 0;
+
+        body.innerHTML = `
+          <div class="space-y-3.5">
+            <div class="grid grid-cols-2 gap-2.5">
+              <div><label class="field-label">거래처</label><input id="ocrVendor" class="field-input" value="${esc(ocrState.header.vendor)}" /></div>
+              <div><label class="field-label">날짜</label><input id="ocrDate" type="date" class="field-input" value="${esc(ocrState.header.date)}" /></div>
+            </div>
+            <div><label class="field-label">공통 비고</label><input id="ocrNote" class="field-input" value="${esc(ocrState.header.note)}" /></div>
+            <div class="flex items-center justify-between pt-1">
+              <span class="text-[13px] font-extrabold text-[#191F28]">추출 품목 (${ocrState.items.length}건)</span>
+              <button id="btnAddOcrItem" class="text-[12px] font-bold text-[#3182F6] bg-[#E8F3FF] px-2.5 py-1 rounded-lg">+ 품목 추가</button>
+            </div>
+            <div class="space-y-2.5">
+              ${ocrState.items.map((it, i) => {
+                const match = findCanonicalMatch(it.item, t, ocrState.header.vendor);
+                return `
+                  <div class="border border-gray-200 rounded-2xl p-3 bg-[#F9FAFB] space-y-2">
+                    <div class="flex items-center justify-between">
+                      <span class="text-[11.5px] font-bold text-[#6B7684]">품목 #${i + 1}</span>
+                      ${ocrState.items.length > 1 ? `<button data-ocr-del="${i}" class="text-[11.5px] font-bold text-[#F04452]">삭제</button>` : ''}
+                    </div>
+                    <div>
+                      <label class="field-label">품명</label>
+                      <input data-ocr-field="item" data-idx="${i}" class="field-input ${it.warn ? 'ocr-warn' : ''}" value="${esc(it.item)}" />
+                      ${match ? `<button type="button" class="ocr-match-chip" data-ocr-apply-match="${i}" data-match-item="${esc(match.item)}" data-match-price="${match.lastPrice || 0}"><i data-lucide="sparkles" class="w-3.5 h-3.5 shrink-0"></i><span>기존 품명 매칭 제안: <u>${esc(match.item)}</u></span></button>` : ''}
+                    </div>
+                    <div class="grid ${isOrder || t === 'out' ? 'grid-cols-2' : 'grid-cols-1'} gap-2">
+                      <div><label class="field-label">수량</label><input data-ocr-field="qty" data-idx="${i}" type="number" class="field-input tabular-nums" value="${it.qty}" /></div>
+                      ${isOrder ? `<div><label class="field-label">단가 (원)</label><input data-ocr-field="unitPrice" data-idx="${i}" type="number" class="field-input tabular-nums" value="${it.unitPrice || 0}" /></div>` : ''}
+                      ${t === 'out' ? `<div><label class="field-label">출고처</label><input data-ocr-field="destination" data-idx="${i}" class="field-input" value="${esc(it.destination || '')}" /></div>` : ''}
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+        footer.classList.remove('hidden');
+        footer.innerHTML = `
+          ${isOrder ? `<div class="flex justify-between text-[12.5px] mb-2.5 tabular-nums"><span class="text-[#6B7684]">저장 합계 (VAT 포함)</span><span class="font-extrabold text-[#191F28]" id="ocrTotalVat">${won(Math.round(sumSup * 1.1))}</span></div>` : ''}
+          <div class="grid grid-cols-3 gap-2">
+            <button id="btnOcrBack" class="py-3 rounded-xl bg-[#F2F4F6] text-[#4E5968] font-bold text-[13.5px]">다시 촬영</button>
+            <button id="btnOcrSave" class="col-span-2 btn-primary py-3 text-[14.5px]">확인 후 저장 (${ocrState.items.length}건)</button>
+          </div>
+        `;
+
+        document.getElementById('ocrVendor').addEventListener('input', (e) => { ocrState.header.vendor = e.target.value; });
+        document.getElementById('ocrDate').addEventListener('input', (e) => { ocrState.header.date = e.target.value; });
+        document.getElementById('ocrNote').addEventListener('input', (e) => { ocrState.header.note = e.target.value; });
+        body.querySelectorAll('[data-ocr-field]').forEach((el) => el.addEventListener('input', () => {
+          const i = Number(el.dataset.idx), f = el.dataset.ocrField;
+          ocrState.items[i][f] = (f === 'qty' || f === 'unitPrice') ? (Number(el.value) || 0) : el.value;
+          if (isOrder) {
+            const s = ocrState.items.reduce((acc, x) => acc + ((Number(x.qty) || 0) * (Number(x.unitPrice) || 0)) + (Number(x.materialCost) || 0), 0);
+            const elV = document.getElementById('ocrTotalVat');
+            if (elV) elV.textContent = won(Math.round(s * 1.1));
+          }
+        }));
+        body.querySelectorAll('[data-ocr-apply-match]').forEach((b) => b.addEventListener('click', () => {
+          const i = Number(b.dataset.ocrApplyMatch);
+          ocrState.items[i].item = b.dataset.matchItem;
+          ocrState.items[i].warn = false;
+          const mp = Number(b.dataset.matchPrice) || 0;
+          if (isOrder && mp > 0 && !ocrState.items[i].unitPrice) ocrState.items[i].unitPrice = mp;
+          renderOcrSheet();
+          showToast('기존 품명으로 통일했어요');
+        }));
+        body.querySelectorAll('[data-ocr-del]').forEach((b) => b.addEventListener('click', () => { ocrState.items.splice(Number(b.dataset.ocrDel), 1); renderOcrSheet(); }));
+        document.getElementById('btnAddOcrItem').addEventListener('click', () => { ocrState.items.push({ item: '', qty: 1, unitPrice: 0, materialCost: 0, destination: '' }); renderOcrSheet(); });
+        document.getElementById('btnOcrBack').addEventListener('click', () => { ocrState.step = 'setup'; renderOcrSheet(); });
+        document.getElementById('btnOcrSave').addEventListener('click', saveOcrItems);
+      }
+      refreshIcons();
+    }
+
+    async function saveOcrItems() {
+      const btn = document.getElementById('btnOcrSave');
+      btn.disabled = true;
+      const t = ocrState.targetType;
+      const valid = ocrState.items.filter((it) => (it.item || '').trim().length > 0);
+      if (valid.length === 0) { btn.disabled = false; showToast('품명을 1개 이상 입력해주세요', true); return; }
+
+      let newItemCount = 0;
+      for (const it of valid) {
+        let res = null;
+        if (isOrderType(t)) {
+          res = await apiPost({
+            action: 'save_order', category: t,
+            data: {
+              date: ocrState.header.date || TODAY,
+              vendor: ocrState.header.vendor || ORDER_CAT_MAP[t].defaultVendor,
+              item: it.item.trim(), qty: Number(it.qty) || 1, unitPrice: Number(it.unitPrice) || 0,
+              materialCost: Number(it.materialCost) || 0, note: it.note || ocrState.header.note || ''
+            }
+          });
+        } else if (t === 'in') {
+          res = await apiPost({
+            action: 'save_inbound',
+            data: { date: ocrState.header.date || TODAY, vendor: ocrState.header.vendor, item: it.item.trim(), qty: Number(it.qty) || 0, note: it.note || ocrState.header.note || '' }
+          });
+        } else {
+          res = await apiPost({
+            action: 'save_outbound',
+            data: { date: ocrState.header.date || TODAY, vendor: ocrState.header.vendor, item: it.item.trim(), qty: Number(it.qty) || 0, destination: it.destination || '', ecountDone: false, note: it.note || ocrState.header.note || '' }
+          });
+        }
+        if (res && res.isNewItem) newItemCount++;
+      }
+
+      closeSheet('ocrSheet');
+      if (isOrderType(t)) { ui.tab = 'orders'; ui.orderSubTab = t; ui.orderFilter = 'all'; }
+      else { ui.tab = 'inout'; ui.inoutSubTab = t; }
+      showToast(newItemCount > 0 ? `${valid.length}건 저장 · 새 품명 ${newItemCount}건 자동 기억` : `${valid.length}건이 시트에 저장되었어요`);
+      await apiGet();
+    }
+
+    // =========================================================================
+    // Manual Add / Edit Modal (with Autocomplete + Item Memory)
+    // =========================================================================
+    function openEditModal(type, item) {
+      editCtx = { type, item };
+      renderEditModal();
+      openSheet('editSheet');
+    }
+
+    function renderEditModal() {
+      const { type, item } = editCtx;
+      const isNew = !item;
+      const isOrder = isOrderType(type);
+      const data = item ? { ...item } : {
+        date: TODAY, vendor: ORDER_CAT_MAP[type]?.defaultVendor || '', item: '', qty: 1,
+        unitPrice: 0, materialCost: 0, expectedDate: '', completedDate: '', heatTreat: false,
+        receivedCheck: false, billingNeeded: false, destination: '', ecountDone: false, note: ''
+      };
+
+      document.getElementById('editTitle').textContent = isNew ? `직접 입력 · ${targetTypeLabel(type)}` : `${targetTypeLabel(type)} 수정`;
+      const body = document.getElementById('editBody');
+      body.innerHTML = `
+        <div class="space-y-3">
+          ${isNew ? `
+            <div class="grid grid-cols-3 gap-1.5 bg-[#F2F4F6] p-1.5 rounded-xl">
+              ${[...ORDER_CATEGORIES.map((c) => [c.key, c.label]), ['in', '입고'], ['out', '출고']].map(([t, l]) =>
+                `<button data-edit-switch="${t}" class="py-1.5 rounded-lg text-[12px] font-bold ${type === t ? 'bg-white text-[#191F28] shadow-sm' : 'text-[#6B7684]'}">${l}</button>`
+              ).join('')}
+            </div>
+          ` : ''}
+          <div class="grid grid-cols-2 gap-2.5">
+            <div><label class="field-label">날짜</label><input id="edDate" type="date" class="field-input" value="${esc(data.date)}" /></div>
+            <div><label class="field-label">${(type === 'extra' || type === 'etc') ? '구매처' : '거래처'}</label><input id="edVendor" class="field-input" value="${esc(data.vendor)}" /></div>
+          </div>
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="field-label !mb-0">품명</label>
+              <span class="text-[11px] font-semibold text-[#3182F6]">자동 기억 ${getAllMasterPool().length}건</span>
+            </div>
+            <input id="edItem" autocomplete="off" class="field-input" value="${esc(data.item)}" placeholder="품명 입력 (자동완성 지원)" />
+            <div id="edItemSuggest"></div>
+          </div>
+          <div class="grid ${isOrder ? 'grid-cols-2' : 'grid-cols-1'} gap-2.5">
+            <div><label class="field-label">${type === 'in' ? '입고수량' : type === 'out' ? '출고수량' : '수량'}</label><input id="edQty" type="number" class="field-input tabular-nums" value="${data.qty}" /></div>
+            ${isOrder ? `<div><label class="field-label">단가 (원)</label><input id="edUnitPrice" type="number" class="field-input tabular-nums" value="${data.unitPrice || 0}" /></div>` : ''}
+          </div>
+          ${type === 'mold' ? `
+            <div class="grid grid-cols-2 gap-2.5 items-end">
+              <div><label class="field-label">재료비 (원)</label><input id="edMaterial" type="number" class="field-input tabular-nums" value="${data.materialCost || 0}" /></div>
+              <label class="flex items-center gap-2 bg-[#F4F6F8] rounded-xl px-3 py-2.5 text-[13px] font-bold text-[#4E5968] cursor-pointer"><input id="edHeat" type="checkbox" ${data.heatTreat ? 'checked' : ''} class="w-4 h-4 accent-[#6B5CE7]" />열처리</label>
+            </div>
+          ` : ''}
+          ${isOrder ? `
+            <div class="bg-[#E8F3FF] rounded-xl px-3.5 py-2.5 flex items-center justify-between text-[13px] tabular-nums">
+              <span class="font-semibold text-[#1B64DA]">금액 (공급가)</span>
+              <span class="font-extrabold text-[#1B64DA]" id="edAmtPreview">${won(orderSupplyAmount(data))}</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5">
+              ${type === 'mold' ? `<div><label class="field-label">입고예정일</label><input id="edExpected" type="date" class="field-input" value="${esc(data.expectedDate || '')}" /></div>` : `<label class="flex items-center gap-2 bg-[#F4F6F8] rounded-xl px-3 py-2.5 text-[12.5px] font-bold text-[#4E5968] mt-5"><input id="edRecv" type="checkbox" ${data.receivedCheck ? 'checked' : ''} class="w-4 h-4 accent-[#00A862]" />입고확인</label>`}
+              <div><label class="field-label">입고완료일</label><input id="edCompleted" type="date" class="field-input" value="${esc(data.completedDate || '')}" /></div>
+            </div>
+          ` : ''}
+          ${type === 'out' ? `
+            <div class="grid grid-cols-2 gap-2.5 items-end">
+              <div><label class="field-label">출고처</label><input id="edDest" class="field-input" value="${esc(data.destination || '')}" /></div>
+              <label class="flex items-center gap-2 bg-[#F4F6F8] rounded-xl px-3 py-2.5 text-[12.5px] font-bold text-[#4E5968]"><input id="edEcount" type="checkbox" ${data.ecountDone ? 'checked' : ''} class="w-4 h-4 accent-[#00A862]" />전표처리 완료</label>
+            </div>
+          ` : ''}
+          <div><label class="field-label">비고 ${isOrder ? '(“청구” 입력 시 청구필요 표시)' : ''}</label><input id="edNote" class="field-input" value="${esc(data.note || '')}" /></div>
+        </div>
+      `;
+
+      document.getElementById('editFooter').innerHTML = isNew
+        ? `<button id="btnEdSave" class="w-full btn-primary py-3.5 text-[15px]">시트에 저장하기</button>`
+        : `<div class="grid grid-cols-3 gap-2"><button id="btnEdDelete" class="py-3 rounded-xl bg-[#FFECEF] text-[#F04452] font-bold text-[14px]">삭제</button><button id="btnEdSave" class="col-span-2 btn-primary py-3 text-[15px]">수정 저장</button></div>`;
+
+      body.querySelectorAll('[data-edit-switch]').forEach((b) => b.addEventListener('click', () => { editCtx.type = b.dataset.editSwitch; renderEditModal(); }));
+
+      const recalc = () => {
+        if (!isOrder) return;
+        const q = Number(document.getElementById('edQty').value) || 0;
+        const p = Number(document.getElementById('edUnitPrice').value) || 0;
+        const m = Number(document.getElementById('edMaterial')?.value) || 0;
+        document.getElementById('edAmtPreview').textContent = won(q * p + m);
+      };
+      if (isOrder) {
+        document.getElementById('edQty').addEventListener('input', recalc);
+        document.getElementById('edUnitPrice').addEventListener('input', recalc);
+        document.getElementById('edMaterial')?.addEventListener('input', recalc);
+      }
+
+      const renderAc = () => {
+        const box = document.getElementById('edItemSuggest');
+        const list = getItemSuggestions(type, document.getElementById('edVendor').value, document.getElementById('edItem').value);
+        if (!list.length) { box.innerHTML = ''; return; }
+        box.innerHTML = `<div class="ac-list">${list.map((it) => `
+          <button type="button" class="ac-item" data-pick-item="${esc(it.item)}" data-pick-price="${it.lastPrice || 0}">
+            <div class="min-w-0 flex-1"><div class="text-[13px] font-bold text-[#191F28] truncate">${esc(it.item)}</div><div class="text-[11px] text-[#8B95A1]">${esc(it.vendor || '공통')} · 사용 ${it.count}회</div></div>
+            ${isOrder && it.lastPrice > 0 ? `<span class="text-[11.5px] font-bold text-[#3182F6] tabular-nums">${won(it.lastPrice)}</span>` : ''}
+          </button>
+        `).join('')}</div>`;
+        box.querySelectorAll('[data-pick-item]').forEach((b) => b.addEventListener('click', () => {
+          document.getElementById('edItem').value = b.dataset.pickItem;
+          const pEl = document.getElementById('edUnitPrice');
+          const lp = Number(b.dataset.pickPrice) || 0;
+          if (isOrder && pEl && lp > 0 && (!pEl.value || Number(pEl.value) === 0)) { pEl.value = lp; recalc(); }
+          box.innerHTML = '';
+        }));
+      };
+      document.getElementById('edItem').addEventListener('input', renderAc);
+      document.getElementById('edItem').addEventListener('focus', renderAc);
+      document.getElementById('edVendor').addEventListener('input', renderAc);
+      if (isNew) renderAc();
+
+      document.getElementById('btnEdSave').addEventListener('click', async () => {
+        const itemName = document.getElementById('edItem').value.trim();
+        if (!itemName) { showToast('품명을 입력해주세요', true); return; }
+        const btn = document.getElementById('btnEdSave'); btn.disabled = true;
+
+        let res = null;
+        if (isOrder) {
+          const d = {
+            row: item ? item.row : undefined,
+            date: document.getElementById('edDate').value || TODAY,
+            vendor: document.getElementById('edVendor').value.trim() || ORDER_CAT_MAP[type].defaultVendor,
+            item: itemName,
+            qty: Number(document.getElementById('edQty').value) || 0,
+            unitPrice: Number(document.getElementById('edUnitPrice').value) || 0,
+            materialCost: Number(document.getElementById('edMaterial')?.value) || 0,
+            expectedDate: document.getElementById('edExpected')?.value || '',
+            completedDate: document.getElementById('edCompleted')?.value || '',
+            heatTreat: Boolean(document.getElementById('edHeat')?.checked),
+            receivedCheck: Boolean(document.getElementById('edRecv')?.checked),
+            note: document.getElementById('edNote').value.trim()
+          };
+          res = await apiPost({ action: 'save_order', category: type, data: d });
+        } else if (type === 'in') {
+          res = await apiPost({
+            action: 'save_inbound',
+            data: { row: item?.row, date: document.getElementById('edDate').value || TODAY, vendor: document.getElementById('edVendor').value.trim(), item: itemName, qty: Number(document.getElementById('edQty').value) || 0, note: document.getElementById('edNote').value.trim() }
+          });
+        } else {
+          res = await apiPost({
+            action: 'save_outbound',
+            data: { row: item?.row, date: document.getElementById('edDate').value || TODAY, vendor: document.getElementById('edVendor').value.trim(), item: itemName, qty: Number(document.getElementById('edQty').value) || 0, destination: document.getElementById('edDest').value.trim(), ecountDone: Boolean(document.getElementById('edEcount').checked), note: document.getElementById('edNote').value.trim() }
+          });
+        }
+
+        if (res && res.ok) {
+          closeSheet('editSheet');
+          showToast(res.isNewItem ? '저장 완료 · 새 품명이 자동 기억되었습니다' : '시트에 저장되었습니다');
+          await apiGet();
+        } else {
+          btn.disabled = false;
+        }
+      });
+
+      document.getElementById('btnEdDelete')?.addEventListener('click', async () => {
+        const action = isOrder ? 'delete_order' : (type === 'in' ? 'delete_inbound' : 'delete_outbound');
+        const payload = isOrder ? { action, category: type, row: item.row } : { action, row: item.row };
+        const res = await apiPost(payload);
+        if (res && res.ok) {
+          closeSheet('editSheet');
+          showToast('삭제되었습니다');
+          await apiGet();
+        }
+      });
+    }
+
+    // =========================================================================
+    // Stock Opening Qty Modal & Settings Modal
+    // =========================================================================
+    function openStockModal(row) {
+      document.getElementById('stockBody').innerHTML = `
+        <div class="space-y-3">
+          <div class="bg-[#F9FAFB] rounded-2xl p-3.5 border border-gray-100">
+            <span class="badge badge-gray mb-1">${esc(row.vendor)}</span>
+            <div class="text-[15.5px] font-extrabold text-[#191F28]">${esc(row.item)}</div>
+            <div class="mt-2 grid grid-cols-3 gap-2 text-[12px] tabular-nums">
+              <div><span class="text-[#8B95A1]">입고</span> <b class="text-[#3182F6]">+${fmt(row.inQty)}</b></div>
+              <div><span class="text-[#8B95A1]">출고</span> <b class="text-[#F04452]">-${fmt(row.outQty)}</b></div>
+              <div><span class="text-[#8B95A1]">현재고</span> <b class="${Number(row.currentQty) <= 0 ? 'text-[#F04452]' : 'text-[#191F28]'}">${fmt(row.currentQty)}</b></div>
+            </div>
+          </div>
+          <div><label class="field-label">2027 기초재고 수량</label><input id="stBaseQty" type="number" class="field-input tabular-nums text-[16px] font-bold" value="${row.baseQty}" /></div>
+          <div><label class="field-label">비고</label><input id="stNote" class="field-input" value="${esc(row.note || '')}" /></div>
+        </div>
+      `;
+      document.getElementById('stockFooter').innerHTML = `<button id="btnStSave" class="w-full btn-primary py-3.5 text-[15px]">기초재고 저장</button>`;
+      document.getElementById('btnStSave').addEventListener('click', async () => {
+        const res = await apiPost({ action: 'update_opening_stock', row: row.row, baseQty: Number(document.getElementById('stBaseQty').value) || 0, note: document.getElementById('stNote').value.trim() });
+        if (res && res.ok) { closeSheet('stockSheet'); showToast('기초재고가 저장되었습니다'); await apiGet(); }
+      });
+      openSheet('stockSheet');
+    }
+
+    function openSettingsModal() {
+      document.getElementById('cfgApiUrl').value = cfg.apiUrl || '';
+      document.getElementById('cfgApiPin').value = cfg.apiPin || '';
+      openSheet('settingsSheet');
+    }
+
+    // =========================================================================
+    // Global Events & Boot
+    // =========================================================================
+    document.querySelectorAll('.nav-tab').forEach((b) => b.addEventListener('click', () => {
+      ui.tab = b.dataset.tab; render(); document.getElementById('mainScroll').scrollTop = 0;
+    }));
+    document.getElementById('btnFab').addEventListener('click', () => openSheet('fabSheet'));
+    document.getElementById('fabChooseOcr').addEventListener('click', () => {
+      closeSheet('fabSheet'); openOcrSheet(ui.tab === 'orders' ? ui.orderSubTab : ui.tab === 'inout' ? ui.inoutSubTab : 'mold');
+    });
+    document.getElementById('fabChooseManual').addEventListener('click', () => {
+      closeSheet('fabSheet'); openEditModal(ui.tab === 'orders' ? ui.orderSubTab : ui.tab === 'inout' ? ui.inoutSubTab : 'mold', null);
+    });
+    document.getElementById('btnRefresh').addEventListener('click', apiGet);
+    document.getElementById('btnSettings').addEventListener('click', openSettingsModal);
+    document.getElementById('btnSaveSettings').addEventListener('click', () => {
+      saveCfg({ apiUrl: document.getElementById('cfgApiUrl').value.trim(), apiPin: document.getElementById('cfgApiPin').value.trim() });
+      closeSheet('settingsSheet');
+      apiGet();
+    });
+    document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => closeSheet(b.dataset.close)));
+    document.querySelectorAll('.sheet-backdrop').forEach((bd) => bd.addEventListener('click', (e) => { if (e.target === bd) closeSheet(bd.id); }));
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+    }
+
+    render();
+    if (cfg.apiUrl) apiGet();
+  </script>
+</body>
+</html>
