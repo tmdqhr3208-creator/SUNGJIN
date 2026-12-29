@@ -3,31 +3,35 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#3182F6" />
+  <meta name="theme-color" content="#FFFFFF" />
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
-  <title>현장 주문·재고 통합관리 (2027 v5)</title>
+  <title>현장 주문·재고 통합관리 (2027)</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <style>
     :root {
-      --bg: #F2F4F6;
+      color-scheme: light;
+      --bg: #F5F6F7;
       --surface: #FFFFFF;
-      --ink: #191F28;
-      --ink-2: #4E5968;
-      --ink-3: #8B95A1;
-      --line: #E5E8EB;
-      --blue: #3182F6;
-      --blue-dark: #1B64DA;
-      --blue-soft: #E8F3FF;
-      --red: #F04452;
-      --red-soft: #FFECEF;
-      --amber: #D97706;
-      --amber-soft: #FFF5E5;
-      --green: #00A862;
-      --green-soft: #E7F8F0;
-      --purple: #6B5CE7;
-      --purple-soft: #F1EFFF;
+      --surface-2: #F0F3F6;
+      --ink: #1D2D3E;
+      --ink-2: #354A5F;
+      --ink-3: #556B82;
+      --line: #D9E0E6;
+      --line-soft: #E5E9EE;
+      --blue: #0064D9;
+      --blue-dark: #0052B3;
+      --blue-soft: #EBF5FF;
+      --red: #BB0000;
+      --red-soft: #FEF2F2;
+      --amber: #B45309;
+      --amber-line: #E76500;
+      --amber-soft: #FFF7ED;
+      --green: #107E3E;
+      --green-soft: #F1FDF5;
+      --purple: #6D28D9;
+      --purple-soft: #F5F3FF;
     }
 
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -35,9 +39,10 @@
     html, body {
       margin: 0;
       padding: 0;
-      background: #E8ECF2;
+      background: #E8ECEF;
       color: var(--ink);
-      font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+      color-scheme: light;
+      font-family: "72", "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
       -webkit-font-smoothing: antialiased;
       min-height: 100vh;
     }
@@ -51,34 +56,39 @@
       position: relative;
       display: flex;
       flex-direction: column;
-      box-shadow: 0 20px 60px rgba(25, 31, 40, 0.12);
+      box-shadow: 0 12px 36px rgba(29, 45, 62, 0.08);
     }
 
     @media (min-width: 520px) {
       body {
         padding: 16px 0;
-        background: radial-gradient(circle at top left, #E3EDFF 0%, #E8ECF2 48%, #E3E7EE 100%);
+        background: linear-gradient(145deg, #E8EEF5 0%, #F2F4F7 55%, #E6EBF0 100%);
       }
       .app-shell {
         min-height: calc(100vh - 32px);
-        max-height: calc(100vh - 32px);
-        border-radius: 28px;
-        overflow: hidden;
-        border: 1px solid rgba(255, 255, 255, 0.75);
+        border-radius: 20px;
+        border: 1px solid var(--line);
       }
-      .app-scroll { overflow-y: auto; flex: 1; }
     }
 
-    @media (max-width: 519px) {
-      .app-scroll { flex: 1; overflow-y: auto; }
-    }
-
+    .app-scroll { flex: 1; }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
-    /* Chip row: mobile horizontal swipe, PC/tablet multi-line wrap (no horizontal clipping) */
+    .card {
+      background: var(--surface);
+      border-radius: 14px;
+      border: 1px solid var(--line-soft);
+      box-shadow: 0 1px 3px rgba(29, 45, 62, 0.05), 0 4px 12px rgba(29, 45, 62, 0.03);
+    }
+
+    .card-press { transition: transform 0.12s ease, border-color 0.14s ease, box-shadow 0.14s ease; cursor: pointer; }
+    .card-press:active { transform: scale(0.99); }
+    .card-press:hover { border-color: #B4CBE4; box-shadow: 0 2px 8px rgba(0, 100, 217, 0.09); }
+
     .chip-scroll-row {
       display: flex;
+      align-items: center;
       gap: 6px;
       overflow-x: auto;
       padding-bottom: 2px;
@@ -87,79 +97,68 @@
     }
     .chip-scroll-row::-webkit-scrollbar { display: none; }
     @media (min-width: 520px) {
-      .chip-scroll-row {
-        flex-wrap: wrap;
-        overflow-x: visible;
-      }
+      .chip-scroll-row { flex-wrap: wrap; overflow-x: visible; }
     }
-
-    .card {
-      background: var(--surface);
-      border-radius: 20px;
-      box-shadow: 0 2px 10px rgba(25, 31, 40, 0.035);
-      border: 1px solid rgba(229, 232, 235, 0.65);
-    }
-
-    .card-press { transition: transform 0.12s ease, background-color 0.12s ease; cursor: pointer; }
-    .card-press:active { transform: scale(0.985); background: #FAFBFC; }
-
-    .btn-primary {
-      background: var(--blue);
-      color: #fff;
-      font-weight: 700;
-      border-radius: 14px;
-      transition: background 0.15s ease, transform 0.12s ease;
-    }
-    .btn-primary:hover { background: var(--blue-dark); }
-    .btn-primary:active { transform: scale(0.98); }
-    .btn-primary:disabled { opacity: 0.6; pointer-events: none; }
 
     .chip {
-      white-space: nowrap;
       border-radius: 999px;
-      padding: 7px 13px;
+      padding: 6px 13px;
       font-size: 13px;
       font-weight: 600;
-      transition: all 0.14s ease;
       border: 1px solid var(--line);
-      background: #FFFFFF;
+      background: var(--surface);
       color: var(--ink-2);
+      transition: all 0.14s ease;
+      white-space: nowrap;
+      flex-shrink: 0;
     }
-    .chip.active { background: var(--ink); color: #FFFFFF; border-color: var(--ink); }
-    .chip-blue.active { background: var(--blue); color: #FFFFFF; border-color: var(--blue); }
+    .chip:hover { background: var(--surface-2); border-color: #B8C4CF; }
+    .chip.active { background: #1D2D3E; color: #FFFFFF; border-color: #1D2D3E; }
+    .chip-blue.active { background: var(--blue); color: #FFFFFF; border-color: var(--blue); font-weight: 700; }
 
+    /* SAP Fiori Horizon Outline Semantic Badges */
     .badge {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
-      font-size: 11.5px;
+      gap: 3px;
+      border-radius: 6px;
+      padding: 2px 7px;
+      font-size: 11px;
       font-weight: 700;
-      padding: 3px 8px;
-      border-radius: 8px;
-      line-height: 1.2;
+      line-height: 1.38;
       white-space: nowrap;
+      border: 1px solid transparent;
     }
-    .badge-red { background: var(--red-soft); color: var(--red); }
-    .badge-amber { background: var(--amber-soft); color: var(--amber); }
-    .badge-blue { background: var(--blue-soft); color: var(--blue); }
-    .badge-green { background: var(--green-soft); color: var(--green); }
-    .badge-purple { background: var(--purple-soft); color: var(--purple); }
-    .badge-gray { background: #F2F4F6; color: var(--ink-2); }
+    .badge-blue { background: var(--amber-soft); color: var(--amber); border-color: rgba(231, 101, 0, 0.42); }
+    .badge-red { background: var(--red-soft); color: var(--red); border-color: rgba(187, 0, 0, 0.36); }
+    .badge-amber { background: var(--amber-soft); color: var(--amber); border-color: rgba(231, 101, 0, 0.42); }
+    .badge-green { background: var(--green-soft); color: var(--green); border-color: rgba(16, 126, 62, 0.38); }
+    .badge-purple { background: var(--purple-soft); color: var(--purple); border-color: rgba(109, 40, 217, 0.32); }
+    .badge-gray { background: #F5F6F7; color: #354A5F; border-color: #D9E0E6; }
 
-    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .btn-primary {
+      background: var(--blue);
+      color: #FFFFFF;
+      font-weight: 700;
+      border-radius: 10px;
+      transition: background 0.14s ease, transform 0.12s ease;
+    }
+    .btn-primary:hover { background: var(--blue-dark); }
+    .btn-primary:active { transform: scale(0.98); }
+    .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
 
     .sheet-backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(15, 23, 42, 0.45);
+      background: rgba(29, 45, 62, 0.42);
       backdrop-filter: blur(2px);
-      z-index: 60;
       display: flex;
       align-items: flex-end;
       justify-content: center;
+      z-index: 60;
       opacity: 0;
       pointer-events: none;
-      transition: opacity 0.2s ease;
+      transition: opacity 0.18s ease;
     }
     .sheet-backdrop.open { opacity: 1; pointer-events: auto; }
     .sheet-panel {
@@ -167,105 +166,121 @@
       max-width: 460px;
       max-height: 92vh;
       background: #FFFFFF;
-      border-radius: 26px 26px 0 0;
+      color: var(--ink);
+      border-top: 1px solid var(--line);
+      border-radius: 18px 18px 0 0;
       display: flex;
       flex-direction: column;
-      transform: translateY(100%);
-      transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
-      box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.14);
+      transform: translateY(20px);
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
       overflow: hidden;
+      box-shadow: 0 -8px 28px rgba(29, 45, 62, 0.14);
     }
     .sheet-backdrop.open .sheet-panel { transform: translateY(0); }
 
     @media (min-width: 520px) {
       .sheet-backdrop { align-items: center; padding: 16px; }
-      .sheet-panel { border-radius: 26px; max-height: 88vh; transform: translateY(24px) scale(0.98); }
-      .sheet-backdrop.open .sheet-panel { transform: translateY(0) scale(1); }
+      .sheet-panel { border-radius: 16px; border: 1px solid var(--line); max-height: 88vh; }
     }
 
-    @keyframes scanLaser {
-      0% { top: 6%; opacity: 0.9; }
-      50% { top: 88%; opacity: 1; }
-      100% { top: 6%; opacity: 0.9; }
+    .field-label {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      color: #556B82;
+      margin-bottom: 5px;
     }
-    .scan-laser {
-      position: absolute;
-      left: 4%;
-      right: 4%;
-      height: 3px;
-      background: linear-gradient(90deg, transparent 0%, #3182F6 20%, #60A5FA 50%, #3182F6 80%, transparent 100%);
-      box-shadow: 0 0 14px 4px rgba(49, 130, 246, 0.55);
-      border-radius: 999px;
-      animation: scanLaser 1.6s ease-in-out infinite;
-    }
-
-    .toast-wrap {
-      position: fixed;
-      left: 50%;
-      bottom: 92px;
-      transform: translateX(-50%) translateY(16px);
-      z-index: 90;
-      opacity: 0;
-      pointer-events: none;
-      transition: all 0.22s ease;
-      width: max-content;
-      max-width: calc(100vw - 32px);
-    }
-    .toast-wrap.show { opacity: 1; transform: translateX(-50%) translateY(0); }
-
     .field-input {
       width: 100%;
-      background: #F4F6F8;
-      border: 1.5px solid transparent;
-      border-radius: 12px;
-      padding: 10px 12px;
+      border: 1px solid #C2CBD4;
+      border-radius: 8px;
+      padding: 9px 11px;
       font-size: 14px;
-      color: var(--ink);
-      font-weight: 500;
+      font-weight: 600;
+      color: #1D2D3E;
+      background: #FFFFFF;
+      color-scheme: light;
       outline: none;
-      transition: border-color 0.15s ease, background 0.15s ease;
+      transition: border-color 0.14s ease, box-shadow 0.14s ease;
     }
-    .field-input:focus { background: #FFFFFF; border-color: var(--blue); }
-    .field-input.ocr-warn { background: #FFFBF0; border-color: #F59E0B; }
-    .field-label { display: block; font-size: 12px; font-weight: 600; color: var(--ink-2); margin-bottom: 5px; }
+    .field-input::placeholder { color: #8A9BAC; font-weight: 500; }
+    .field-input:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(0, 100, 217, 0.14); }
+    .field-input.ocr-warn { border-color: #E76500; background: #FFF7ED; }
 
     .ac-list {
       margin-top: 6px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
       background: #FFFFFF;
-      border: 1px solid #E5E8EB;
-      border-radius: 14px;
-      overflow: hidden;
-      box-shadow: 0 8px 24px rgba(25, 31, 40, 0.08);
+      box-shadow: 0 8px 22px rgba(29, 45, 62, 0.12);
       max-height: 170px;
       overflow-y: auto;
     }
     .ac-item {
       width: 100%;
-      text-align: left;
       padding: 9px 12px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      border-bottom: 1px solid #F2F4F6;
+      text-align: left;
+      border-bottom: 1px solid var(--line-soft);
+      color: #1D2D3E;
     }
-    .ac-item:last-child { border-bottom: 0; }
-    .ac-item:hover, .ac-item:active { background: #F0F6FF; }
+    .ac-item:last-child { border-bottom: none; }
+    .ac-item:hover { background: var(--blue-soft); }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 84px;
+      transform: translate(-50%, 16px);
+      background: #1D2D3E;
+      color: #FFFFFF;
+      padding: 11px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 10px 26px rgba(29, 45, 62, 0.28);
+      z-index: 90;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.2s ease;
+      max-width: 92vw;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+
+    .scan-line {
+      position: absolute;
+      left: 0; right: 0; height: 3px;
+      background: linear-gradient(90deg, transparent, #0064D9, transparent);
+      animation: scanMove 1.4s ease-in-out infinite;
+    }
+    @keyframes scanMove {
+      0% { top: 6%; opacity: 0.4; }
+      50% { top: 88%; opacity: 1; }
+      100% { top: 6%; opacity: 0.4; }
+    }
 
     .ocr-match-chip {
+      margin-top: 6px;
       display: inline-flex;
       align-items: center;
       gap: 5px;
-      margin-top: 6px;
       padding: 5px 10px;
-      border-radius: 10px;
-      background: #E8F3FF;
-      border: 1px solid #BFDBFE;
-      color: #1B64DA;
+      border-radius: 999px;
+      background: var(--blue-soft);
+      color: var(--blue);
+      border: 1px solid rgba(0, 100, 217, 0.3);
       font-size: 11.5px;
       font-weight: 700;
     }
-    .ocr-match-chip:hover { background: #D7E9FF; }
+    .ocr-match-chip:hover { background: #DCEEFF; }
 
     .fixed-bottom-nav {
       position: fixed;
@@ -275,10 +290,10 @@
       width: 100%;
       max-width: 460px;
       z-index: 40;
-      background: rgba(255, 255, 255, 0.96);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      border-top: 1px solid #E5E8EB;
+      background: rgba(255, 255, 255, 0.98);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border-top: 1px solid var(--line);
       padding: 8px 8px max(10px, env(safe-area-inset-bottom)) 8px;
     }
 
@@ -290,10 +305,11 @@
       width: 100%;
       max-width: 460px;
       z-index: 38;
-      background: rgba(255, 255, 255, 0.97);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
-      border-top: 1px solid #E5E8EB;
+      background: rgba(255, 255, 255, 0.99);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border-top: 1px solid var(--line);
+      box-shadow: 0 -2px 10px rgba(29, 45, 62, 0.05);
       padding: 10px 16px;
     }
 
@@ -305,19 +321,19 @@
       background: var(--blue);
       color: #FFFFFF;
       border-radius: 999px;
-      height: 52px;
+      height: 50px;
       padding: 0 18px;
       display: flex;
       align-items: center;
       gap: 7px;
       font-weight: 700;
       font-size: 14px;
-      box-shadow: 0 8px 24px rgba(49, 130, 246, 0.42);
+      box-shadow: 0 6px 18px rgba(0, 100, 217, 0.34);
       transition: transform 0.15s ease, background 0.15s ease, bottom 0.18s ease;
     }
 
     body.has-closing-bar .fab-btn {
-      bottom: calc(144px + env(safe-area-inset-bottom));
+      bottom: calc(148px + env(safe-area-inset-bottom));
     }
 
     .app-scroll-pad {
@@ -325,21 +341,91 @@
     }
 
     body.has-closing-bar .app-scroll-pad {
-      padding-bottom: calc(210px + env(safe-area-inset-bottom));
+      padding-bottom: calc(214px + env(safe-area-inset-bottom));
     }
+
     .fab-btn:hover { background: var(--blue-dark); transform: translateY(-1px); }
     .fab-btn:active { transform: scale(0.95); }
 
     .hero-cat-btn {
-      background: rgba(255, 255, 255, 0.14);
-      border: 1px solid rgba(255, 255, 255, 0.2);
-      border-radius: 14px;
+      background: #F5F7FA;
+      border: 1px solid #E1E7EE;
+      border-radius: 10px;
       padding: 10px 11px;
       text-align: left;
-      transition: background 0.14s ease, transform 0.12s ease;
+      transition: background 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
     }
-    .hero-cat-btn:hover { background: rgba(255, 255, 255, 0.22); }
-    .hero-cat-btn:active { transform: scale(0.975); }
+    .hero-cat-btn:hover { background: #EBF5FF; border-color: #93C5FD; }
+    .hero-cat-btn:active { transform: scale(0.985); }
+
+    .vat-toggle-btn {
+      flex: 1;
+      padding: 8px 10px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 700;
+      border: 1px solid #C2CBD4;
+      background: #FFFFFF;
+      color: #556B82;
+      transition: all 0.14s ease;
+    }
+    .vat-toggle-btn.active {
+      background: #EBF5FF;
+      border-color: #0064D9;
+      color: #0064D9;
+    }
+
+    /* SAP Fiori Horizon mapping for Tailwind utility classes in views/modals */
+    .app-shell header { background: #FFFFFF !important; border-bottom: 1px solid var(--line) !important; }
+    .app-shell .bg-gradient-to-br.from-\[\#3182F6\] {
+      background: #FFFFFF !important;
+      color: #1D2D3E !important;
+      border: 1px solid #D9E0E6 !important;
+      border-top: 3px solid #0064D9 !important;
+      box-shadow: 0 2px 8px rgba(29, 45, 62, 0.06) !important;
+    }
+    .app-shell .bg-gradient-to-br.from-\[\#3182F6\] .text-white { color: #1D2D3E !important; }
+    .app-shell .bg-gradient-to-br.from-\[\#3182F6\] .text-blue-100,
+    .app-shell .bg-gradient-to-br.from-\[\#3182F6\] .text-blue-100\/95,
+    .app-shell .bg-gradient-to-br.from-\[\#3182F6\] .text-blue-100\/85,
+    .app-shell .bg-gradient-to-br.from-\[\#3182F6\] .text-blue-50 { color: #556B82 !important; }
+    .app-shell .bg-gradient-to-br.from-\[\#3182F6\] .text-white\/70 { color: #556B82 !important; }
+    .app-shell .bg-gradient-to-br.from-\[\#3182F6\] .border-white\/20 { border-color: #E5E9EE !important; }
+    .app-shell .bg-gradient-to-br.from-\[\#3182F6\] .bg-white\/15 {
+      background: #EBF5FF !important; color: #0064D9 !important; border: 1px solid rgba(0, 100, 217, 0.25);
+    }
+
+    .app-shell .text-\[\#191F28\], .sheet-panel .text-\[\#191F28\], .fixed-closing-bar .text-\[\#191F28\] { color: #1D2D3E !important; }
+    .app-shell .text-\[\#4E5968\], .sheet-panel .text-\[\#4E5968\], .fixed-closing-bar .text-\[\#4E5968\] { color: #354A5F !important; }
+    .app-shell .text-\[\#6B7684\], .sheet-panel .text-\[\#6B7684\], .fixed-closing-bar .text-\[\#6B7684\] { color: #556B82 !important; }
+    .app-shell .text-\[\#8B95A1\], .sheet-panel .text-\[\#8B95A1\], .fixed-closing-bar .text-\[\#8B95A1\] { color: #556B82 !important; }
+    .app-shell .text-\[\#3182F6\], .sheet-panel .text-\[\#3182F6\], .fixed-closing-bar .text-\[\#3182F6\], .fixed-bottom-nav .text-\[\#3182F6\] { color: #0064D9 !important; }
+    .app-shell .text-\[\#1B64DA\], .sheet-panel .text-\[\#1B64DA\] { color: #0064D9 !important; }
+    .app-shell .text-\[\#00A862\], .sheet-panel .text-\[\#00A862\] { color: #107E3E !important; }
+    .app-shell .text-\[\#F04452\], .sheet-panel .text-\[\#F04452\] { color: #BB0000 !important; }
+    .app-shell .text-\[\#6B5CE7\] { color: #B45309 !important; }
+    .app-shell .text-\[\#CBD5E1\], .sheet-panel .text-\[\#CBD5E1\] { color: #354A5F !important; }
+    .app-shell .text-\[\#94A3B8\], .sheet-panel .text-\[\#94A3B8\] { color: #556B82 !important; }
+
+    .app-shell .bg-\[\#3182F6\], .sheet-panel .bg-\[\#3182F6\] { background-color: #0064D9 !important; color: #FFFFFF !important; }
+    .app-shell .bg-\[\#E8F3FF\], .sheet-panel .bg-\[\#E8F3FF\] { background-color: #EBF5FF !important; }
+    .app-shell .border-\[\#CFE5FF\], .sheet-panel .border-\[\#CFE5FF\] { border-color: rgba(0, 100, 217, 0.28) !important; }
+    .app-shell .bg-\[\#F4F8FF\] { background-color: #EBF5FF !important; }
+    .app-shell .bg-\[\#FFF5F5\], .app-shell .bg-\[\#FFF8F9\] { background-color: #FEF2F2 !important; }
+    .app-shell .border-\[\#F8B4BA\] { border-color: rgba(187, 0, 0, 0.34) !important; }
+    .app-shell .bg-\[\#E7F8F0\] { background-color: #F1FDF5 !important; }
+    .app-shell .border-\[\#BFEAD5\] { border-color: rgba(16, 126, 62, 0.38) !important; }
+    .app-shell .bg-\[\#F1EFFF\] { background-color: #FFF7ED !important; }
+    .app-shell .border-\[\#DDD6FE\] { border-color: rgba(231, 101, 0, 0.38) !important; }
+    .app-shell .bg-\[\#F2F4F6\], .app-shell .bg-\[\#F2F4F6\]\/90 { background-color: #EEF1F4 !important; }
+    .app-shell .border-gray-100, .app-shell .border-gray-200, .app-shell .border-gray-200\/70 { border-color: var(--line-soft) !important; }
+
+    .fixed-bottom-nav .bg-\[\#E8F3FF\]\/60 { background-color: #EBF5FF !important; }
+    .fixed-bottom-nav .text-\[\#8B95A1\] { color: #556B82 !important; }
+
+    #btnToggleAllMonth:not(.bg-\[\#3182F6\]) {
+      background-color: #FFFFFF !important; color: #354A5F !important; border-color: #C2CBD4 !important;
+    }
   </style>
 </head>
 <body>
@@ -397,12 +483,13 @@
       <span id="closingCount" class="font-semibold text-[#4E5968]">0건</span>
     </div>
     <div class="flex items-baseline justify-between gap-2 tabular-nums">
-      <div class="text-[12px] text-[#6B7684]">
+      <div class="text-[11.5px] text-[#6B7684] truncate">
         공급가 <span id="closingSupply" class="font-bold text-[#191F28]">0원</span>
-        <span class="mx-1 text-gray-300">+</span>
+        <span class="mx-1 opacity-50">+</span>
         부가세 <span id="closingVat" class="font-bold text-[#191F28]">0원</span>
+        <span id="closingShipWrap" class="hidden"><span class="mx-1 opacity-50">+</span>택배 <span id="closingShip" class="font-bold text-[#191F28]">0원</span></span>
       </div>
-      <div class="text-[15.5px] font-extrabold text-[#3182F6]" id="closingTotal">0원</div>
+      <div class="text-[15.5px] font-extrabold text-[#3182F6] shrink-0" id="closingTotal">0원</div>
     </div>
   </div>
 
@@ -551,15 +638,16 @@
     const CURRENT_MONTH = TODAY.slice(0, 7);
 
     const ORDER_CATEGORIES = [
-      { key: 'mold', label: '세명기업', pill: '세명기업', defaultVendor: '세명기업', dot: '#93C5FD' },
-      { key: 'supply', label: '명성종합상사', pill: '명성종합상사', defaultVendor: '명성종합상사', dot: '#6EE7B7' },
-      { key: 'abrasive', label: '금성빠우', pill: '금성빠우', defaultVendor: '금성빠우', dot: '#FCD34D' },
-      { key: 'extra', label: '별도구매', pill: '별도구매', defaultVendor: '', dot: '#F9A8D4' },
-      { key: 'mirae', label: '미래금속', pill: '미래금속', defaultVendor: '미래금속', dot: '#A5B4FC' },
-      { key: 'sungwon', label: '성원산업사', pill: '성원산업사', defaultVendor: '성원산업사', dot: '#67E8F9' },
-      { key: 'yeonhui', label: '연희코스텍', pill: '연희코스텍', defaultVendor: '연희코스텍', dot: '#FDBA74' },
-      { key: 'juyeong', label: '주영산업', pill: '주영산업', defaultVendor: '주영산업', dot: '#C4B5FD' },
-      { key: 'etc', label: '기타', pill: '기타', defaultVendor: '', dot: '#CBD5E1' }
+      { key: 'mold', label: '세명기업', pill: '세명기업', defaultVendor: '세명기업', dot: '#0064D9' },
+      { key: 'supply', label: '명성종합상사', pill: '명성종합상사', defaultVendor: '명성종합상사', dot: '#107E3E' },
+      { key: 'abrasive', label: '금성빠우', pill: '금성빠우', defaultVendor: '금성빠우', dot: '#E76500' },
+      { key: 'mirae', label: '미래금속', pill: '미래금속', defaultVendor: '미래금속', dot: '#6366F1' },
+      { key: 'sungwon', label: '성원산업사', pill: '성원산업사', defaultVendor: '성원산업사', dot: '#0891B2' },
+      { key: 'muhan', label: '무한테크', pill: '무한테크', defaultVendor: '무한테크', dot: '#0D9488' },
+      { key: 'namdong', label: '남동금속', pill: '남동금속', defaultVendor: '남동금속', dot: '#4F46E5' },
+      { key: 'yeonhui', label: '연희코스텍', pill: '연희코스텍', defaultVendor: '연희코스텍', dot: '#EA580C' },
+      { key: 'juyeong', label: '주영산업', pill: '주영산업', defaultVendor: '주영산업', dot: '#7C3AED' },
+      { key: 'extra', label: '별도구매·기타', pill: '별도구매·기타', defaultVendor: '', dot: '#64748B' }
     ];
     const ORDER_CAT_MAP = Object.fromEntries(ORDER_CATEGORIES.map((c) => [c.key, c]));
     const isOrderType = (t) => Boolean(ORDER_CAT_MAP[t]);
@@ -570,7 +658,7 @@
       connected: false,
       loading: false,
       lastError: '',
-      orders: { mold: [], supply: [], abrasive: [], extra: [], mirae: [], sungwon: [], yeonhui: [], juyeong: [], etc: [] },
+      orders: { mold: [], supply: [], abrasive: [], mirae: [], sungwon: [], muhan: [], namdong: [], yeonhui: [], juyeong: [], extra: [] },
       inbounds: [],
       outbounds: [],
       inventory: [],
@@ -610,7 +698,7 @@
       step: 'setup',
       targetType: 'mold',
       previewUrl: null,
-      header: { vendor: '', date: TODAY, note: '' },
+      header: { vendor: '', date: TODAY, note: '', vatType: '별도', shippingFee: 0 },
       items: []
     };
 
@@ -736,11 +824,20 @@
 
     function isOverdue(o) { return !o.completedDate && o.expectedDate && o.expectedDate < TODAY; }
     function needsBilling(o) { return Boolean(o.billingNeeded) || String(o.note || '').includes('청구'); }
-    function orderSupplyAmount(o) {
-      const base = o.amount !== undefined && o.amount !== '' && Number(o.amount) > 0
+    function computeOrderTotals(o) {
+      const vatType = String(o.vatType || '').trim() === '포함' ? '포함' : '별도';
+      const base = (o.amount !== undefined && o.amount !== '' && Number(o.amount) > 0)
         ? Number(o.amount)
         : (Number(o.qty) || 0) * (Number(o.unitPrice) || 0);
-      return base + (Number(o.materialCost) || 0);
+      const raw = base + (Number(o.materialCost) || 0);
+      const supply = vatType === '포함' ? Math.round(raw / 1.1) : raw;
+      const vat = vatType === '포함' ? (raw - supply) : Math.round(supply * 0.1);
+      const shipping = Number(o.shippingFee) || 0;
+      const total = supply + vat + shipping;
+      return { raw, supply, vat, shipping, total, vatType };
+    }
+    function orderSupplyAmount(o) {
+      return computeOrderTotals(o).supply;
     }
 
     function getAllMasterPool() {
@@ -853,15 +950,18 @@
       const catStats = ORDER_CATEGORIES.map((c) => {
         const list = state.orders[c.key] || [];
         const monthly = list.filter((o) => matchMonth(o.date));
-        const supply = monthly.reduce((a, o) => a + orderSupplyAmount(o), 0);
-        const vat = Math.round(supply * 0.1);
-        const total = supply + vat;
+        const acc = monthly.reduce((a, o) => {
+          const t = computeOrderTotals(o);
+          a.supply += t.supply; a.vat += t.vat; a.shipping += t.shipping; a.total += t.total;
+          return a;
+        }, { supply: 0, vat: 0, shipping: 0, total: 0 });
         const pendingCount = monthly.filter((o) => !o.completedDate).length;
-        return { ...c, count: monthly.length, pendingCount, supply, vat, total };
+        return { ...c, count: monthly.length, pendingCount, supply: acc.supply, vat: acc.vat, shipping: acc.shipping, total: acc.total };
       });
       const supplySum = catStats.reduce((a, b) => a + b.supply, 0);
-      const vatSum = Math.round(supplySum * 0.1);
-      const totalSum = supplySum + vatSum;
+      const vatSum = catStats.reduce((a, b) => a + b.vat, 0);
+      const shippingSum = catStats.reduce((a, b) => a + b.shipping, 0);
+      const totalSum = supplySum + vatSum + shippingSum;
 
       const allOrders = ORDER_CATEGORIES.flatMap((c) => (state.orders[c.key] || []).filter((o) => matchMonth(o.date)).map((order) => ({ order, catKey: c.key })));
       const pendingTotal = allOrders.filter((x) => !x.order.completedDate).length;
@@ -871,7 +971,7 @@
       const pendingEcount = state.outbounds.filter((o) => matchMonth(o.date) && !o.ecountDone);
       const lowStockRows = computeInventoryEnriched().filter((r) => Number(r.endQty) <= 0);
 
-      return { catStats, supplySum, vatSum, totalSum, pendingTotal, overdueOrders, pendingOnlyOrders, billingOrders, pendingEcount, lowStockRows };
+      return { catStats, supplySum, vatSum, shippingSum, totalSum, pendingTotal, overdueOrders, pendingOnlyOrders, billingOrders, pendingEcount, lowStockRows };
     }
 
     // =========================================================================
@@ -962,7 +1062,8 @@
             <div class="text-[11.5px] text-blue-100/95 mt-1 tabular-nums font-medium">
               공급가 <span class="font-bold text-white">${won(kpi.supplySum)}</span>
               <span class="mx-1 opacity-60">+</span>
-              부가세(10%) <span class="font-bold text-white">${won(kpi.vatSum)}</span>
+              부가세 <span class="font-bold text-white">${won(kpi.vatSum)}</span>
+              ${kpi.shippingSum > 0 ? `<span class="mx-1 opacity-60">+</span>택배비 <span class="font-bold text-white">${won(kpi.shippingSum)}</span>` : ''}
             </div>
             <div class="mt-3.5 pt-3 border-t border-white/20 grid grid-cols-2 gap-2">
               ${kpi.catStats.map((c, idx) => `
@@ -1122,6 +1223,7 @@
                         ${o.completedDate ? `<span class="badge badge-green !text-[10.5px] !py-0.5 !px-1.5">입고완료</span>` : overdue ? `<span class="badge badge-red !text-[10.5px] !py-0.5 !px-1.5">입고지연</span>` : `<span class="badge badge-blue !text-[10.5px] !py-0.5 !px-1.5">미입고</span>`}
                         ${o.heatTreat ? `<span class="badge badge-purple !text-[10.5px] !py-0.5 !px-1.5">열처리</span>` : ''}
                         ${billing ? `<span class="badge badge-amber !text-[10.5px] !py-0.5 !px-1.5">청구필요</span>` : ''}
+                        <span class="badge ${o.vatType === '포함' ? 'badge-blue' : 'badge-gray'} !text-[10px] !py-0.5 !px-1.5">${o.vatType === '포함' ? 'VAT 포함' : 'VAT 별도'}</span>
                       </div>
                       <h3 class="text-[15px] font-extrabold text-[#191F28] leading-snug">${esc(o.item)}</h3>
                     </div>
@@ -1132,6 +1234,12 @@
                       <span class="text-[#6B7684]">수량 ${fmt(o.qty)} × 단가 ${fmt(o.unitPrice)}원</span>
                       <span class="font-bold text-[#191F28]">${won(lineAmt)}</span>
                     </div>
+                    ${Number(o.shippingFee) > 0 ? `
+                      <div class="flex items-center justify-between text-[12px]">
+                        <span class="text-[#6B7684]">택배비</span>
+                        <span class="font-semibold text-[#CBD5E1]">+ ${won(o.shippingFee)}</span>
+                      </div>
+                    ` : ''}
                     ${isMold ? `
                       <div class="flex items-center justify-between text-[12px]">
                         <span class="text-[#6B7684]">재료비</span>
@@ -1160,13 +1268,20 @@
     function updateClosingBar() {
       const cat = ui.orderSubTab;
       const list = getOrderEntriesForSubTab(cat).map((x) => x.order);
-      const supply = list.reduce((a, o) => a + orderSupplyAmount(o), 0);
-      const vat = Math.round(supply * 0.1);
+      const acc = list.reduce((a, o) => {
+        const t = computeOrderTotals(o);
+        a.supply += t.supply; a.vat += t.vat; a.shipping += t.shipping; a.total += t.total;
+        return a;
+      }, { supply: 0, vat: 0, shipping: 0, total: 0 });
       document.getElementById('closingLabel').textContent = `${monthLabelText()} ${cat === 'all' ? '전체 거래처' : ORDER_CAT_MAP[cat].label} 마감 합계`;
       document.getElementById('closingCount').textContent = `${list.length}건`;
-      document.getElementById('closingSupply').textContent = won(supply);
-      document.getElementById('closingVat').textContent = won(vat);
-      document.getElementById('closingTotal').textContent = won(supply + vat);
+      document.getElementById('closingSupply').textContent = won(acc.supply);
+      document.getElementById('closingVat').textContent = won(acc.vat);
+      const shipWrap = document.getElementById('closingShipWrap');
+      if (shipWrap) shipWrap.classList.toggle('hidden', acc.shipping <= 0);
+      const shipEl = document.getElementById('closingShip');
+      if (shipEl) shipEl.textContent = won(acc.shipping);
+      document.getElementById('closingTotal').textContent = won(acc.total);
     }
 
     function getFilteredInOut() {
@@ -1617,7 +1732,7 @@
     // Live Camera / Gallery OCR Flow (action: 'ocr_parse')
     // =========================================================================
     function openOcrSheet(defaultType = 'mold') {
-      ocrState = { step: 'setup', targetType: defaultType, previewUrl: null, header: { vendor: ORDER_CAT_MAP[defaultType]?.defaultVendor || '', date: TODAY, note: '' }, items: [] };
+      ocrState = { step: 'setup', targetType: defaultType, previewUrl: null, header: { vendor: ORDER_CAT_MAP[defaultType]?.defaultVendor || '', date: TODAY, note: '', vatType: '별도', shippingFee: 0 }, items: [] };
       renderOcrSheet();
       openSheet('ocrSheet');
     }
@@ -1720,7 +1835,16 @@
         const t = ocrState.targetType;
         const isOrder = isOrderType(t);
         titleEl.textContent = `인식 결과 검수 (${targetTypeLabel(t)})`;
-        const sumSup = isOrder ? ocrState.items.reduce((s, it) => s + ((Number(it.qty) || 0) * (Number(it.unitPrice) || 0)) + (Number(it.materialCost) || 0), 0) : 0;
+        const ocrTotals = () => {
+          const vt = ocrState.header.vatType === '포함' ? '포함' : '별도';
+          const sh = Number(ocrState.header.shippingFee) || 0;
+          const acc = ocrState.items.reduce((a, it) => {
+            const t = computeOrderTotals({ qty: it.qty, unitPrice: it.unitPrice, materialCost: it.materialCost, vatType: vt, shippingFee: 0 });
+            a.total += t.total; return a;
+          }, { total: 0 });
+          return acc.total + sh;
+        };
+        const sumTotal = isOrder ? ocrTotals() : 0;
 
         body.innerHTML = `
           <div class="space-y-3.5">
@@ -1729,6 +1853,21 @@
               <div><label class="field-label">날짜</label><input id="ocrDate" type="date" class="field-input" value="${esc(ocrState.header.date)}" /></div>
             </div>
             <div><label class="field-label">공통 비고</label><input id="ocrNote" class="field-input" value="${esc(ocrState.header.note)}" /></div>
+            ${isOrder ? `
+              <div class="grid grid-cols-2 gap-2.5 items-end">
+                <div>
+                  <label class="field-label">부가세 구분</label>
+                  <div class="flex gap-1.5">
+                    <button type="button" data-ocr-vat="별도" class="vat-toggle-btn ${ocrState.header.vatType !== '포함' ? 'active' : ''}">별도</button>
+                    <button type="button" data-ocr-vat="포함" class="vat-toggle-btn ${ocrState.header.vatType === '포함' ? 'active' : ''}">포함</button>
+                  </div>
+                </div>
+                <div>
+                  <label class="field-label">택배비 (원)</label>
+                  <input id="ocrShipping" type="number" class="field-input tabular-nums" value="${Number(ocrState.header.shippingFee) || 0}" placeholder="0" />
+                </div>
+              </div>
+            ` : ''}
             <div class="flex items-center justify-between pt-1">
               <span class="text-[13px] font-extrabold text-[#191F28]">추출 품목 (${ocrState.items.length}건)</span>
               <button id="btnAddOcrItem" class="text-[12px] font-bold text-[#3182F6] bg-[#E8F3FF] px-2.5 py-1 rounded-lg">+ 품목 추가</button>
@@ -1760,7 +1899,7 @@
         `;
         footer.classList.remove('hidden');
         footer.innerHTML = `
-          ${isOrder ? `<div class="flex justify-between text-[12.5px] mb-2.5 tabular-nums"><span class="text-[#6B7684]">저장 합계 (VAT 포함)</span><span class="font-extrabold text-[#191F28]" id="ocrTotalVat">${won(Math.round(sumSup * 1.1))}</span></div>` : ''}
+          ${isOrder ? `<div class="flex justify-between text-[12.5px] mb-2.5 tabular-nums"><span class="text-[#6B7684]">저장 합계 (VAT 포함)</span><span class="font-extrabold text-[#191F28]" id="ocrTotalVat">${won(sumTotal)}</span></div>` : ''}
           <div class="grid grid-cols-3 gap-2">
             <button id="btnOcrBack" class="py-3 rounded-xl bg-[#F2F4F6] text-[#4E5968] font-bold text-[13.5px]">다시 촬영</button>
             <button id="btnOcrSave" class="col-span-2 btn-primary py-3 text-[14.5px]">확인 후 저장 (${ocrState.items.length}건)</button>
@@ -1770,14 +1909,22 @@
         document.getElementById('ocrVendor').addEventListener('input', (e) => { ocrState.header.vendor = e.target.value; });
         document.getElementById('ocrDate').addEventListener('input', (e) => { ocrState.header.date = e.target.value; });
         document.getElementById('ocrNote').addEventListener('input', (e) => { ocrState.header.note = e.target.value; });
+        const updOcrTotal = () => {
+          if (!isOrder) return;
+          const elV = document.getElementById('ocrTotalVat');
+          if (elV) elV.textContent = won(ocrTotals());
+        };
+        body.querySelectorAll('[data-ocr-vat]').forEach((vb) => vb.addEventListener('click', () => {
+          ocrState.header.vatType = vb.dataset.ocrVat;
+          body.querySelectorAll('[data-ocr-vat]').forEach((b2) => b2.classList.toggle('active', b2.dataset.ocrVat === ocrState.header.vatType));
+          updOcrTotal();
+        }));
+        const ocrShipEl = document.getElementById('ocrShipping');
+        if (ocrShipEl) ocrShipEl.addEventListener('input', (e) => { ocrState.header.shippingFee = Number(e.target.value) || 0; updOcrTotal(); });
         body.querySelectorAll('[data-ocr-field]').forEach((el) => el.addEventListener('input', () => {
           const i = Number(el.dataset.idx), f = el.dataset.ocrField;
           ocrState.items[i][f] = (f === 'qty' || f === 'unitPrice') ? (Number(el.value) || 0) : el.value;
-          if (isOrder) {
-            const s = ocrState.items.reduce((acc, x) => acc + ((Number(x.qty) || 0) * (Number(x.unitPrice) || 0)) + (Number(x.materialCost) || 0), 0);
-            const elV = document.getElementById('ocrTotalVat');
-            if (elV) elV.textContent = won(Math.round(s * 1.1));
-          }
+          updOcrTotal();
         }));
         body.querySelectorAll('[data-ocr-apply-match]').forEach((b) => b.addEventListener('click', () => {
           const i = Number(b.dataset.ocrApplyMatch);
@@ -1813,7 +1960,10 @@
               date: ocrState.header.date || TODAY,
               vendor: ocrState.header.vendor || ORDER_CAT_MAP[t].defaultVendor,
               item: it.item.trim(), qty: Number(it.qty) || 1, unitPrice: Number(it.unitPrice) || 0,
-              materialCost: Number(it.materialCost) || 0, note: it.note || ocrState.header.note || ''
+              materialCost: Number(it.materialCost) || 0,
+              vatType: ocrState.header.vatType === '포함' ? '포함' : '별도',
+              shippingFee: it === valid[0] ? (Number(ocrState.header.shippingFee) || 0) : 0,
+              note: it.note || ocrState.header.note || ''
             }
           });
         } else if (t === 'in') {
@@ -1850,9 +2000,9 @@
       const { type, item } = editCtx;
       const isNew = !item;
       const isOrder = isOrderType(type);
-      const data = item ? { ...item } : {
+      const data = item ? { vatType: '별도', shippingFee: 0, ...item } : {
         date: TODAY, vendor: ORDER_CAT_MAP[type]?.defaultVendor || '', item: '', qty: 1,
-        unitPrice: 0, materialCost: 0, expectedDate: '', completedDate: '', heatTreat: false,
+        unitPrice: 0, materialCost: 0, vatType: '별도', shippingFee: 0, expectedDate: '', completedDate: '', heatTreat: false,
         receivedCheck: false, billingNeeded: false, destination: '', ecountDone: false, note: ''
       };
 
@@ -1869,7 +2019,7 @@
           ` : ''}
           <div class="grid grid-cols-2 gap-2.5">
             <div><label class="field-label">날짜</label><input id="edDate" type="date" class="field-input" value="${esc(data.date)}" /></div>
-            <div><label class="field-label">${(type === 'extra' || type === 'etc') ? '구매처' : '거래처'}</label><input id="edVendor" class="field-input" value="${esc(data.vendor)}" /></div>
+            <div><label class="field-label">${type === 'extra' ? '구매처' : '거래처'}</label><input id="edVendor" class="field-input" value="${esc(data.vendor)}" /></div>
           </div>
           <div>
             <div class="flex items-center justify-between mb-1">
@@ -1890,9 +2040,29 @@
             </div>
           ` : ''}
           ${isOrder ? `
-            <div class="bg-[#E8F3FF] rounded-xl px-3.5 py-2.5 flex items-center justify-between text-[13px] tabular-nums">
-              <span class="font-semibold text-[#1B64DA]">금액 (공급가)</span>
-              <span class="font-extrabold text-[#1B64DA]" id="edAmtPreview">${won(orderSupplyAmount(data))}</span>
+            <div class="grid grid-cols-2 gap-2.5 items-end">
+              <div>
+                <label class="field-label">부가세 구분</label>
+                <div class="flex gap-1.5">
+                  <button type="button" data-ed-vat="별도" class="vat-toggle-btn ${data.vatType !== '포함' ? 'active' : ''}">별도</button>
+                  <button type="button" data-ed-vat="포함" class="vat-toggle-btn ${data.vatType === '포함' ? 'active' : ''}">포함</button>
+                </div>
+                <input type="hidden" id="edVatType" value="${data.vatType === '포함' ? '포함' : '별도'}" />
+              </div>
+              <div>
+                <label class="field-label">택배비 (원)</label>
+                <input id="edShipping" type="number" class="field-input tabular-nums" value="${Number(data.shippingFee) || 0}" placeholder="0" />
+              </div>
+            </div>
+            <div class="bg-[#E8F3FF] border border-[#CFE5FF] rounded-xl px-3.5 py-2.5 text-[12px] tabular-nums space-y-1">
+              <div class="flex items-center justify-between">
+                <span class="text-[#94A3B8]">공급가 / 부가세 / 택배비</span>
+                <span class="font-semibold text-[#CBD5E1]" id="edAmtBreakdown">-</span>
+              </div>
+              <div class="flex items-center justify-between text-[13.5px]">
+                <span class="font-bold text-[#1B64DA]">총합계</span>
+                <span class="font-extrabold text-[#1B64DA]" id="edAmtPreview">${won(computeOrderTotals(data).total)}</span>
+              </div>
             </div>
             <div class="grid grid-cols-2 gap-2.5">
               ${type === 'mold' ? `<div><label class="field-label">입고예정일</label><input id="edExpected" type="date" class="field-input" value="${esc(data.expectedDate || '')}" /></div>` : `<label class="flex items-center gap-2 bg-[#F4F6F8] rounded-xl px-3 py-2.5 text-[12.5px] font-bold text-[#4E5968] mt-5"><input id="edRecv" type="checkbox" ${data.receivedCheck ? 'checked' : ''} class="w-4 h-4 accent-[#00A862]" />입고확인</label>`}
@@ -1920,12 +2090,25 @@
         const q = Number(document.getElementById('edQty').value) || 0;
         const p = Number(document.getElementById('edUnitPrice').value) || 0;
         const m = Number(document.getElementById('edMaterial')?.value) || 0;
-        document.getElementById('edAmtPreview').textContent = won(q * p + m);
+        const vt = document.getElementById('edVatType')?.value || '별도';
+        const sh = Number(document.getElementById('edShipping')?.value) || 0;
+        const t = computeOrderTotals({ qty: q, unitPrice: p, materialCost: m, vatType: vt, shippingFee: sh });
+        document.getElementById('edAmtPreview').textContent = won(t.total);
+        const br = document.getElementById('edAmtBreakdown');
+        if (br) br.textContent = `${fmt(t.supply)} + ${fmt(t.vat)}${t.shipping > 0 ? ' + ' + fmt(t.shipping) : ''}`;
       };
       if (isOrder) {
+        recalc();
         document.getElementById('edQty').addEventListener('input', recalc);
         document.getElementById('edUnitPrice').addEventListener('input', recalc);
         document.getElementById('edMaterial')?.addEventListener('input', recalc);
+        document.getElementById('edShipping')?.addEventListener('input', recalc);
+        body.querySelectorAll('[data-ed-vat]').forEach((vb) => vb.addEventListener('click', () => {
+          const val = vb.dataset.edVat;
+          document.getElementById('edVatType').value = val;
+          body.querySelectorAll('[data-ed-vat]').forEach((b2) => b2.classList.toggle('active', b2.dataset.edVat === val));
+          recalc();
+        }));
       }
 
       const renderAc = () => {
@@ -1966,6 +2149,8 @@
             qty: Number(document.getElementById('edQty').value) || 0,
             unitPrice: Number(document.getElementById('edUnitPrice').value) || 0,
             materialCost: Number(document.getElementById('edMaterial')?.value) || 0,
+            vatType: document.getElementById('edVatType')?.value || '별도',
+            shippingFee: Number(document.getElementById('edShipping')?.value) || 0,
             expectedDate: document.getElementById('edExpected')?.value || '',
             completedDate: document.getElementById('edCompleted')?.value || '',
             heatTreat: Boolean(document.getElementById('edHeat')?.checked),
