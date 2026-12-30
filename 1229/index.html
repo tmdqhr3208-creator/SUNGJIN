@@ -593,7 +593,7 @@
     <div class="sheet-panel">
       <div class="w-10 h-1 bg-gray-200 rounded-full mx-auto mt-2.5 mb-1 shrink-0"></div>
       <div class="px-5 pt-2 pb-3 flex items-center justify-between border-b border-gray-100 shrink-0">
-        <h2 class="text-[16.5px] font-extrabold text-[#191F28]">기초재고 수정</h2>
+        <h2 id="stockTitle" class="text-[16.5px] font-extrabold text-[#191F28]">재고 품목 관리</h2>
         <button class="p-1.5 rounded-full hover:bg-gray-100 text-gray-500" data-close="stockSheet"><i data-lucide="x" class="w-5 h-5"></i></button>
       </div>
       <div id="stockBody" class="p-5 overflow-y-auto flex-1"></div>
@@ -1556,7 +1556,10 @@
                 <h3 class="text-[14.5px] font-extrabold text-[#191F28] truncate">${esc(r.item)}</h3>
               </div>
               <div class="text-right shrink-0">
-                <div class="text-[10.5px] font-semibold text-[#8B95A1]">${r.isMonthly ? '월말재고' : '현재고'}</div>
+                <div class="flex items-center justify-end gap-1.5 text-[10.5px] font-semibold text-[#8B95A1]">
+                  <span>${r.isMonthly ? '월말재고' : '현재고'}</span>
+                  <span class="text-[#0064D9] font-bold">관리 ›</span>
+                </div>
                 <div class="text-[18px] font-extrabold tabular-nums ${isLow ? 'text-[#F04452]' : 'text-[#191F28]'}">${fmt(r.endQty)}</div>
               </div>
             </div>
@@ -1582,8 +1585,9 @@
     function bindInventoryResultEvents(root) {
       if (!root) return;
       root.querySelectorAll('[data-edit-stock-row]').forEach((el) => el.addEventListener('click', () => {
-        const r = state.inventory.find((x) => x.row === Number(el.dataset.editStockRow));
-        if (r) openStockModal(r);
+        const rowNum = Number(el.dataset.editStockRow);
+        const r = getInventoryBasePool().enriched.find((x) => x.row === rowNum) || state.inventory.find((x) => x.row === rowNum);
+        if (r) openStockModal(r, 'base');
       }));
     }
 
@@ -1727,8 +1731,9 @@
       }));
 
       document.querySelectorAll('[data-edit-stock-row]').forEach((el) => el.addEventListener('click', () => {
-        const r = state.inventory.find((x) => x.row === Number(el.dataset.editStockRow));
-        if (r) openStockModal(r);
+        const rowNum = Number(el.dataset.editStockRow);
+        const r = getInventoryBasePool().enriched.find((x) => x.row === rowNum) || state.inventory.find((x) => x.row === rowNum);
+        if (r) openStockModal(r, 'base');
       }));
     }
 
@@ -1736,7 +1741,7 @@
     // Live Camera / Gallery OCR Flow (action: 'ocr_parse')
     // =========================================================================
     function openOcrSheet(defaultType = 'mold') {
-      ocrState = { step: 'setup', targetType: defaultType, previewUrl: null, lastError: '', header: { vendor: ORDER_CAT_MAP[defaultType]?.defaultVendor || '', date: TODAY, note: '', vatType: '별도', shippingFee: 0 }, items: [] };
+      ocrState = { step: 'setup', statusMsg: '', targetType: defaultType, previewUrl: null, lastError: '', header: { vendor: ORDER_CAT_MAP[defaultType]?.defaultVendor || '', date: TODAY, note: '', vatType: '별도', shippingFee: 0 }, items: [] };
       renderOcrSheet();
       openSheet('ocrSheet');
     }
@@ -1795,8 +1800,15 @@
       });
     }
 
-    async function runLiveOcr(file) {
+    async function runLiveOcr(file, inputEl) {
+      if (!file) {
+        ocrState.lastError = '선택된 사진 파일이 없습니다. 다시 시도해 주세요.';
+        ocrState.step = 'setup';
+        renderOcrSheet();
+        return;
+      }
       if (!cfg.apiUrl) {
+        if (inputEl) inputEl.value = '';
         ocrState.lastError = '먼저 상단 [설정]에서 Apps Script URL(/exec)을 등록해 주세요.';
         ocrState.step = 'setup';
         renderOcrSheet();
@@ -1804,13 +1816,16 @@
         return;
       }
       ocrState.lastError = '';
+      ocrState.statusMsg = `사진 읽는 중… (${Math.round((file.size || 0) / 1024)}KB)`;
       ocrState.step = 'scanning';
       ocrState.previewUrl = '';
       renderOcrSheet();
 
       try {
         const { dataUrl, mimeType } = await compressImageForOcr(file);
+        if (inputEl) inputEl.value = '';
         ocrState.previewUrl = dataUrl;
+        ocrState.statusMsg = `Gemini로 분석 요청 중… (${Math.round((dataUrl.length * 0.75) / 1024)}KB)`;
         renderOcrSheet();
 
         const res = await apiPost({
@@ -1884,17 +1899,18 @@
               <div class="text-[14.5px] font-extrabold text-[#191F28]">거래명세서·발주서 촬영/선택</div>
               <div class="text-[12px] text-[#6B7684]">Gemini가 인식한 뒤 저장 전에 오타·품명을 검수합니다</div>
               <div class="grid grid-cols-2 gap-2 pt-1">
-                <label for="ocrCameraInput" class="btn-primary !mb-0 py-3 px-3 text-[13.5px] flex items-center justify-center gap-1.5 cursor-pointer">
-                  <i data-lucide="camera" class="w-4 h-4"></i>
-                  <span>카메라 촬영</span>
+                <label class="relative overflow-hidden btn-primary !mb-0 py-3 px-3 text-[13.5px] flex items-center justify-center gap-1.5 cursor-pointer select-none">
+                  <i data-lucide="camera" class="w-4 h-4 pointer-events-none"></i>
+                  <span class="pointer-events-none">카메라 촬영</span>
+                  <input id="ocrCameraInput" type="file" accept="image/*" capture="environment" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;" />
                 </label>
-                <label for="ocrGalleryInput" class="py-3 px-3 rounded-[10px] bg-white border border-[#C6D1DC] text-[#1D2D3E] font-bold text-[13.5px] flex items-center justify-center gap-1.5 cursor-pointer hover:bg-[#F1F5F9] transition !mb-0">
-                  <i data-lucide="image" class="w-4 h-4"></i>
-                  <span>앨범·파일 선택</span>
+                <label class="relative overflow-hidden py-3 px-3 rounded-[10px] bg-white border border-[#C6D1DC] text-[#1D2D3E] font-bold text-[13.5px] flex items-center justify-center gap-1.5 cursor-pointer hover:bg-[#F1F5F9] transition !mb-0 select-none">
+                  <i data-lucide="image" class="w-4 h-4 pointer-events-none"></i>
+                  <span class="pointer-events-none">앨범·파일 선택</span>
+                  <input id="ocrGalleryInput" type="file" accept="image/*" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;" />
                 </label>
               </div>
-              <input id="ocrCameraInput" type="file" accept="image/*" capture="environment" class="sr-only" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;" />
-              <input id="ocrGalleryInput" type="file" accept="image/*" class="sr-only" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;" />
+              <div class="text-[11px] text-[#8B95A1]">OCR v13 · ${cfg.apiUrl ? '시트 API 연결됨' : '설정에서 Apps Script URL 등록 필요'}</div>
             </div>
             ${ocrState.lastError ? `
               <div class="rounded-xl border border-[#F5C2C7] bg-[#FFF5F6] px-3.5 py-2.5 text-[12.5px] text-[#B02A37] leading-relaxed">
@@ -1908,8 +1924,7 @@
         const onPickOcrFile = (e) => {
           const input = e.target;
           const f = input.files && input.files[0];
-          input.value = '';
-          if (f) runLiveOcr(f);
+          if (f) runLiveOcr(f, input);
         };
         document.getElementById('ocrCameraInput').addEventListener('change', onPickOcrFile);
         document.getElementById('ocrGalleryInput').addEventListener('change', onPickOcrFile);
@@ -1922,7 +1937,7 @@
               ${ocrState.previewUrl ? `<img src="${ocrState.previewUrl}" alt="촬영 문서" class="w-full max-h-60 object-contain rounded-xl opacity-90" />` : `<div class="h-44 flex items-center justify-center text-white/70 text-[13px] font-semibold">사진 최적화 준비 중…</div>`}
               <div class="scan-laser"></div>
             </div>
-            <div class="text-center text-[14px] font-extrabold text-[#3182F6]">Gemini로 거래처·품목·수량 추출 중…</div>
+            <div class="text-center text-[14px] font-extrabold text-[#3182F6]">${esc(ocrState.statusMsg || 'Gemini로 거래처·품목·수량 추출 중…')}</div>
           </div>
         `;
       } else {
@@ -2288,27 +2303,190 @@
     // =========================================================================
     // Stock Opening Qty Modal & Settings Modal
     // =========================================================================
-    function openStockModal(row) {
-      document.getElementById('stockBody').innerHTML = `
-        <div class="space-y-3">
-          <div class="bg-[#F9FAFB] rounded-2xl p-3.5 border border-gray-100">
-            <span class="badge badge-gray mb-1">${esc(row.vendor)}</span>
-            <div class="text-[15.5px] font-extrabold text-[#191F28]">${esc(row.item)}</div>
-            <div class="mt-2 grid grid-cols-3 gap-2 text-[12px] tabular-nums">
-              <div><span class="text-[#8B95A1]">입고</span> <b class="text-[#3182F6]">+${fmt(row.inQty)}</b></div>
-              <div><span class="text-[#8B95A1]">출고</span> <b class="text-[#F04452]">-${fmt(row.outQty)}</b></div>
-              <div><span class="text-[#8B95A1]">현재고</span> <b class="${Number(row.currentQty) <= 0 ? 'text-[#F04452]' : 'text-[#191F28]'}">${fmt(row.currentQty)}</b></div>
+    function openStockModal(row, initialMode = 'base') {
+      let mode = initialMode === 'out' ? 'out' : 'base';
+      const draft = {
+        baseQty: Number(row.baseQty) || 0,
+        note: String(row.note || ''),
+        outDate: TODAY,
+        outQty: '',
+        outDest: '',
+        outEcount: false,
+        outNote: ''
+      };
+      const isMonthly = Boolean(row.isMonthly);
+      const endVal = isMonthly ? (Number(row.endQty) || 0) : (Number(row.currentQty) || 0);
+      const carryVal = isMonthly ? (Number(row.carryQty) || 0) : (Number(row.baseQty) || 0);
+      const inVal = isMonthly ? (Number(row.dispIn) || 0) : (Number(row.inQty) || 0);
+      const outVal = isMonthly ? (Number(row.dispOut) || 0) : (Number(row.outQty) || 0);
+
+      function renderStockSheet() {
+        const titleEl = document.getElementById('stockTitle');
+        if (titleEl) titleEl.textContent = mode === 'out' ? '재고 품목 출고 입력' : '재고 품목 관리';
+
+        document.getElementById('stockBody').innerHTML = `
+          <div class="space-y-3.5">
+            <div class="bg-[#F9FAFB] rounded-2xl p-3.5 border border-gray-200/80">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0 flex-1">
+                  <span class="badge badge-gray mb-1">${esc(row.vendor)}</span>
+                  <div class="text-[15.5px] font-extrabold text-[#191F28] break-words">${esc(row.item)}</div>
+                </div>
+                <div class="text-right shrink-0">
+                  <div class="text-[10.5px] font-semibold text-[#8B95A1]">${isMonthly ? '월말재고' : '현재고'}</div>
+                  <div class="text-[19px] font-extrabold tabular-nums ${endVal <= 0 ? 'text-[#F04452]' : 'text-[#191F28]'}">${fmt(endVal)}</div>
+                </div>
+              </div>
+              <div class="mt-2.5 grid ${isMonthly ? 'grid-cols-4' : 'grid-cols-3'} gap-1.5 bg-white rounded-xl p-2 border border-gray-100 text-center tabular-nums text-[11.5px]">
+                ${isMonthly ? `
+                  <div><div class="text-[10px] text-[#8B95A1]">이월</div><div class="font-bold text-[#4E5968]">${fmt(carryVal)}</div></div>
+                  <div class="border-l border-gray-100"><div class="text-[10px] text-[#8B95A1]">당월입고</div><div class="font-bold text-[#3182F6]">+${fmt(inVal)}</div></div>
+                  <div class="border-l border-gray-100"><div class="text-[10px] text-[#8B95A1]">당월출고</div><div class="font-bold text-[#F04452]">-${fmt(outVal)}</div></div>
+                  <div class="border-l border-gray-100"><div class="text-[10px] text-[#8B95A1]">기초재고</div><div class="font-bold text-[#4E5968]">${fmt(row.baseQty)}</div></div>
+                ` : `
+                  <div><div class="text-[10px] text-[#8B95A1]">기초재고</div><div class="font-bold text-[#4E5968]">${fmt(row.baseQty)}</div></div>
+                  <div class="border-x border-gray-100"><div class="text-[10px] text-[#8B95A1]">총입고</div><div class="font-bold text-[#3182F6]">+${fmt(inVal)}</div></div>
+                  <div><div class="text-[10px] text-[#8B95A1]">총출고</div><div class="font-bold text-[#F04452]">-${fmt(outVal)}</div></div>
+                `}
+              </div>
             </div>
+
+            <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#F1F5F9] border border-[#E2E8F0]">
+              <button type="button" data-stock-mode="base" class="py-2 rounded-lg text-[13px] font-bold transition ${mode === 'base' ? 'bg-white text-[#0064D9] shadow-sm' : 'text-[#556B82] hover:text-[#1D2D3E]'}">기초재고 수정</button>
+              <button type="button" data-stock-mode="out" class="py-2 rounded-lg text-[13px] font-bold transition ${mode === 'out' ? 'bg-white text-[#0064D9] shadow-sm' : 'text-[#556B82] hover:text-[#1D2D3E]'}">출고 입력</button>
+            </div>
+
+            ${mode === 'base' ? `
+              <div class="space-y-3">
+                <div>
+                  <label class="field-label">2027 기초재고 수량</label>
+                  <input id="stBaseQty" type="number" class="field-input tabular-nums text-[16px] font-bold" value="${draft.baseQty}" />
+                </div>
+                <div>
+                  <label class="field-label">비고</label>
+                  <input id="stNote" class="field-input" value="${esc(draft.note)}" placeholder="재고 메모 (선택)" />
+                </div>
+                <div class="text-[11.5px] text-[#6B7684]">저장 즉시 재고현황 시트의 기초재고 열만 수정되며 이월·월말·현재고가 자동 재계산됩니다.</div>
+              </div>
+            ` : `
+              <div class="space-y-3">
+                <div class="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label class="field-label">거래처 (자동 연결)</label>
+                    <input class="field-input bg-[#F1F5F9] text-[#4E5968] font-bold" value="${esc(row.vendor)}" readonly />
+                  </div>
+                  <div>
+                    <label class="field-label">출고일</label>
+                    <input id="stOutDate" type="date" class="field-input" value="${esc(draft.outDate)}" />
+                  </div>
+                </div>
+                <div>
+                  <label class="field-label">품목명 (자동 연결)</label>
+                  <input class="field-input bg-[#F1F5F9] text-[#4E5968] font-bold" value="${esc(row.item)}" readonly />
+                </div>
+                <div class="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label class="field-label">출고 수량</label>
+                    <input id="stOutQty" type="number" min="1" class="field-input tabular-nums text-[16px] font-bold" value="${esc(draft.outQty)}" placeholder="수량 입력" />
+                  </div>
+                  <div>
+                    <label class="field-label">출고처</label>
+                    <input id="stOutDest" class="field-input" value="${esc(draft.outDest)}" placeholder="예: 현장·거래처" />
+                  </div>
+                </div>
+                <div id="stOutWarn" class="hidden rounded-lg border border-[#F5C2C7] bg-[#FFF5F6] px-3 py-1.5 text-[12px] font-semibold text-[#B02A37]"></div>
+                <label class="flex items-center gap-2 text-[13px] font-semibold text-[#191F28] !mb-0 cursor-pointer">
+                  <input id="stOutEcount" type="checkbox" class="w-4 h-4 accent-[#0064D9]" ${draft.outEcount ? 'checked' : ''} />
+                  <span>이카운트 전표 처리 완료</span>
+                </label>
+                <div>
+                  <label class="field-label">비고</label>
+                  <input id="stOutNote" class="field-input" value="${esc(draft.outNote)}" placeholder="출고 메모 (선택)" />
+                </div>
+              </div>
+            `}
           </div>
-          <div><label class="field-label">2027 기초재고 수량</label><input id="stBaseQty" type="number" class="field-input tabular-nums text-[16px] font-bold" value="${row.baseQty}" /></div>
-          <div><label class="field-label">비고</label><input id="stNote" class="field-input" value="${esc(row.note || '')}" /></div>
-        </div>
-      `;
-      document.getElementById('stockFooter').innerHTML = `<button id="btnStSave" class="w-full btn-primary py-3.5 text-[15px]">기초재고 저장</button>`;
-      document.getElementById('btnStSave').addEventListener('click', async () => {
-        const res = await apiPost({ action: 'update_opening_stock', row: row.row, baseQty: Number(document.getElementById('stBaseQty').value) || 0, note: document.getElementById('stNote').value.trim() });
-        if (res && res.ok) { closeSheet('stockSheet'); showToast('기초재고가 저장되었습니다'); await apiGet(); }
-      });
+        `;
+
+        document.getElementById('stockFooter').innerHTML = mode === 'base'
+          ? `<button id="btnStSave" class="w-full btn-primary py-3.5 text-[15px]">기초재고 저장</button>`
+          : `<button id="btnStOutSave" class="w-full btn-primary py-3.5 text-[15px]">출고 저장</button>`;
+
+        document.querySelectorAll('[data-stock-mode]').forEach((btn) => btn.addEventListener('click', () => {
+          mode = btn.dataset.stockMode;
+          renderStockSheet();
+        }));
+
+        if (mode === 'base') {
+          document.getElementById('stBaseQty').addEventListener('input', (e) => { draft.baseQty = e.target.value; });
+          document.getElementById('stNote').addEventListener('input', (e) => { draft.note = e.target.value; });
+          document.getElementById('btnStSave').addEventListener('click', async () => {
+            const btn = document.getElementById('btnStSave');
+            btn.disabled = true;
+            const res = await apiPost({
+              action: 'update_opening_stock',
+              row: row.row,
+              vendor: row.vendor,
+              item: row.item,
+              baseQty: Number(draft.baseQty) || 0,
+              note: String(draft.note || '').trim()
+            });
+            btn.disabled = false;
+            if (res && res.ok) {
+              closeSheet('stockSheet');
+              showToast('기초재고가 저장되었습니다');
+              await apiGet();
+            }
+          });
+        } else {
+          const warnEl = document.getElementById('stOutWarn');
+          const updateWarn = () => {
+            const qn = Number(draft.outQty) || 0;
+            if (qn > 0 && qn > endVal) {
+              warnEl.textContent = `참고: 현재 재고(${fmt(endVal)})보다 출고 수량(${fmt(qn)})이 많습니다.`;
+              warnEl.classList.remove('hidden');
+            } else {
+              warnEl.classList.add('hidden');
+            }
+          };
+          document.getElementById('stOutDate').addEventListener('input', (e) => { draft.outDate = e.target.value; });
+          document.getElementById('stOutQty').addEventListener('input', (e) => { draft.outQty = e.target.value; updateWarn(); });
+          document.getElementById('stOutDest').addEventListener('input', (e) => { draft.outDest = e.target.value; });
+          document.getElementById('stOutEcount').addEventListener('change', (e) => { draft.outEcount = e.target.checked; });
+          document.getElementById('stOutNote').addEventListener('input', (e) => { draft.outNote = e.target.value; });
+          updateWarn();
+
+          document.getElementById('btnStOutSave').addEventListener('click', async () => {
+            const qty = Number(draft.outQty) || 0;
+            if (qty <= 0) {
+              showToast('출고 수량을 1 이상 입력해 주세요', true);
+              return;
+            }
+            const btn = document.getElementById('btnStOutSave');
+            btn.disabled = true;
+            const res = await apiPost({
+              action: 'save_outbound',
+              data: {
+                date: draft.outDate || TODAY,
+                vendor: row.vendor,
+                item: row.item,
+                qty,
+                destination: String(draft.outDest || '').trim(),
+                ecountDone: Boolean(draft.outEcount),
+                note: String(draft.outNote || '').trim()
+              }
+            });
+            btn.disabled = false;
+            if (res && res.ok) {
+              closeSheet('stockSheet');
+              showToast(`${row.item} ${fmt(qty)}개 출고가 등록되었습니다`);
+              await apiGet();
+            }
+          });
+        }
+      }
+
+      renderStockSheet();
       openSheet('stockSheet');
     }
 
