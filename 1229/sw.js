@@ -1,4 +1,4 @@
-const CACHE_NAME = 'field-order-inv-v15';
+const CACHE_NAME = 'field-order-inv-v16';
 const ASSETS = [
   './manifest.json',
   './icon-192.png',

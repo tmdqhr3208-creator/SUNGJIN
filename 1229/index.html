@@ -247,11 +247,13 @@
       box-shadow: 0 10px 26px rgba(29, 45, 62, 0.28);
       z-index: 90;
       opacity: 0;
+      visibility: hidden;
       pointer-events: none;
-      transition: all 0.2s ease;
+      transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s ease;
       max-width: 92vw;
+      white-space: nowrap;
     }
-    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+    .toast.show { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
 
     .tabular-nums { font-variant-numeric: tabular-nums; }
 
@@ -520,11 +522,9 @@
   </nav>
 
   <!-- Toast -->
-  <div id="toastWrap" class="toast-wrap">
-    <div class="bg-[#191F28] text-white text-[13px] font-semibold px-4 py-2.5 rounded-full shadow-xl flex items-center gap-2">
-      <i data-lucide="check-circle-2" class="w-4 h-4 text-[#00C471] shrink-0" id="toastIcon"></i>
-      <span id="toastText">완료</span>
-    </div>
+  <div id="toastWrap" class="toast" role="status" aria-live="polite">
+    <i data-lucide="check-circle-2" class="w-4 h-4 text-[#00C471] shrink-0" id="toastIcon"></i>
+    <span id="toastText">완료</span>
   </div>
 
   <!-- 1. FAB Action Sheet -->
