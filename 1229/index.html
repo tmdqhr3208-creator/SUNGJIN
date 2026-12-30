@@ -280,6 +280,67 @@
     .cal-dot-row { display: flex; align-items: center; justify-content: center; gap: 2px; margin-top: 2px; min-height: 12px; }
     .cal-badge { font-size: 9.5px; font-weight: 800; line-height: 1; padding: 2px 4px; border-radius: 999px; background: #EBF5FF; color: #0064D9; }
     .cal-cell.is-selected .cal-badge { background: rgba(255,255,255,0.25); color: #FFFFFF; }
+    .cal-dot-blue { width: 6px; height: 6px; border-radius: 999px; background: #0064D9; display: inline-block; }
+    .cal-dot-orange { width: 6px; height: 6px; border-radius: 999px; background: #E76500; display: inline-block; }
+    .cal-cell.is-selected .cal-dot-blue,
+    .cal-cell.is-selected .cal-dot-orange { background: #FFFFFF; }
+    .cal-cell.is-selected .cal-dot-orange { opacity: 0.78; }
+    .memo-card {
+      background: #FFFFFF;
+      border: 1px solid #D9E0E6;
+      border-left: 4px solid #E76500;
+      border-radius: 14px;
+      box-shadow: 0 2px 6px rgba(29, 45, 62, 0.04);
+      transition: border-color 0.14s ease, opacity 0.14s ease;
+    }
+    .memo-card.is-done {
+      border-left-color: #107E3E;
+      background: #FAFDFB;
+      opacity: 0.78;
+    }
+    .memo-card.is-carryover {
+      border-left-color: #E76500;
+      border-color: #F3D1AE;
+      background: #FFFCF7;
+    }
+    .memo-card-head {
+      border-bottom: 1px dashed #E5E9EE;
+      padding: 10px 14px 8px;
+    }
+    .memo-check-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      padding: 5px 6px;
+      border-radius: 8px;
+      transition: background 0.12s ease;
+    }
+    .memo-check-row:hover { background: #F4F7FA; }
+    .chk-btn {
+      width: 22px;
+      height: 22px;
+      border-radius: 7px;
+      border: 2px solid #94A3B8;
+      background: #FFFFFF;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: all 0.12s ease;
+      cursor: pointer;
+    }
+    .chk-btn:hover { border-color: #0064D9; }
+    .chk-btn.is-checked {
+      background: #107E3E;
+      border-color: #107E3E;
+      color: #FFFFFF;
+    }
+    .chk-btn-sm {
+      width: 19px;
+      height: 19px;
+      border-radius: 6px;
+      border-width: 1.8px;
+    }
 
     .scan-line {
       position: absolute;
@@ -737,7 +798,11 @@
       scheduleSubTab: 'calendar',
       calMonth: CURRENT_MONTH,
       calSelectedDate: TODAY,
-      workItemFilter: 'all'
+      workItemFilter: 'all',
+      memoDate: TODAY,
+      memoViewAll: false,
+      memoFilter: 'all',
+      memoIncludeCarryover: true
     };
 
     function shiftMonth(ym, delta) {
@@ -1781,17 +1846,86 @@
       const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
       return ['일', '월', '화', '수', '목', '금', '토'][d.getDay()];
     }
+    function shiftDate(dateStr, deltaDays) {
+      const m = String(dateStr || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      const base = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date();
+      base.setDate(base.getDate() + deltaDays);
+      const y = base.getFullYear();
+      const mo = String(base.getMonth() + 1).padStart(2, '0');
+      const d = String(base.getDate()).padStart(2, '0');
+      return `${y}-${mo}-${d}`;
+    }
+
+    function getItemDate(it) {
+      if (!it) return '';
+      if (it.date) return String(it.date).trim();
+      if (it.dueDate) return String(it.dueDate).trim();
+      if (it.updatedAt && /^\d{4}-\d{2}-\d{2}/.test(String(it.updatedAt))) return String(it.updatedAt).slice(0, 10);
+      return '';
+    }
+
+    function parseMemoLines(content) {
+      const rawLines = String(content || '').split(/\r?\n/);
+      return rawLines.map((line, idx) => {
+        const m = line.match(/^\s*(?:[-*]\s*)?\[([ xX])\]\s?(.*)$/);
+        if (m) {
+          return { idx, isCheck: true, checked: m[1].toLowerCase() === 'x', text: m[2], raw: line };
+        }
+        return { idx, isCheck: false, checked: false, text: line, raw: line };
+      });
+    }
+
+    function getMemoCheckStats(content) {
+      const lines = parseMemoLines(content);
+      const checks = lines.filter((l) => l.isCheck);
+      const checked = checks.filter((l) => l.checked).length;
+      return {
+        hasChecklist: checks.length > 0,
+        total: checks.length,
+        checked,
+        allChecked: checks.length > 0 && checked === checks.length,
+        lines
+      };
+    }
+
+    function toggleMemoCheckLine(content, lineIdx) {
+      const lines = parseMemoLines(content);
+      const nextRaw = lines.map((l) => {
+        if (!l.isCheck) return l.raw;
+        const nextChecked = l.idx === lineIdx ? !l.checked : l.checked;
+        return `- [${nextChecked ? 'x' : ' '}] ${l.text}`;
+      });
+      const nextContent = nextRaw.join('\n');
+      const stats = getMemoCheckStats(nextContent);
+      return { content: nextContent, done: stats.hasChecklist ? stats.allChecked : false, stats };
+    }
+
+    function isMemoEffectiveDone(it) {
+      const stats = getMemoCheckStats(it.content);
+      return stats.hasChecklist ? stats.allChecked : Boolean(it.done);
+    }
+
     function sortWorkEvents(list) {
       return [...list].sort((a, b) => {
+        if (Boolean(a.done) !== Boolean(b.done)) return a.done ? 1 : -1;
         if (a.allDay !== b.allDay) return a.allDay ? -1 : 1;
         return String(a.startTime || '99:99').localeCompare(String(b.startTime || '99:99'));
       });
     }
 
+    function sortDayTodos(list) {
+      return [...list].sort((a, b) => {
+        if (Boolean(a.done) !== Boolean(b.done)) return a.done ? 1 : -1;
+        return String(a.dueTime || '99:99').localeCompare(String(b.dueTime || '99:99'));
+      });
+    }
+
     function renderSchedule() {
       const isCal = ui.scheduleSubTab === 'calendar';
-      const todoActiveCnt = state.workItems.filter((x) => x.type === 'todo' && !x.done).length;
-      const memoCnt = state.workItems.filter((x) => x.type === 'memo').length;
+      const allTodos = state.workItems.filter((x) => x.type === 'todo');
+      const allMemos = state.workItems.filter((x) => x.type === 'memo');
+      const calActiveCnt = state.workEvents.filter((x) => !x.done).length + allTodos.filter((x) => !x.done).length;
+      const memoActiveCnt = allMemos.filter((x) => !isMemoEffectiveDone(x)).length;
 
       let innerHtml = '';
       if (isCal) {
@@ -1806,6 +1940,14 @@
           if (!ev.date) return;
           if (!eventsByDate[ev.date]) eventsByDate[ev.date] = [];
           eventsByDate[ev.date].push(ev);
+        });
+        const todosByDate = {};
+        const undatedTodos = [];
+        allTodos.forEach((td) => {
+          const dStr = td.date || td.dueDate || '';
+          if (!dStr) { undatedTodos.push(td); return; }
+          if (!todosByDate[dStr]) todosByDate[dStr] = [];
+          todosByDate[dStr].push(td);
         });
 
         const cells = [];
@@ -1827,28 +1969,69 @@
         }
 
         const selEvents = sortWorkEvents(eventsByDate[ui.calSelectedDate] || []);
+        const selTodos = sortDayTodos(todosByDate[ui.calSelectedDate] || []);
         const monthEvCount = state.workEvents.filter((ev) => String(ev.date || '').startsWith(ui.calMonth)).length;
+        const monthTodoCount = allTodos.filter((td) => String(td.date || td.dueDate || '').startsWith(ui.calMonth)).length;
+
+        const renderCalEventCard = (ev) => `
+          <div class="rounded-xl border ${ev.done ? 'border-[#CFE5D8] bg-[#F6FBF8] opacity-75' : 'border-[#DCE3EA] bg-[#F8FAFC] hover:border-[#B4CBE4]'} p-3 flex items-start gap-2.5 cursor-pointer transition" data-edit-work-event="${esc(ev.id)}">
+            <button type="button" data-toggle-work-event="${esc(ev.id)}" data-next-done="${ev.done ? '0' : '1'}" class="chk-btn mt-0.5 ${ev.done ? 'is-checked' : ''}" aria-label="일정 완료 토글">
+              ${ev.done ? '<i data-lucide="check" class="w-3.5 h-3.5"></i>' : ''}
+            </button>
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center justify-between gap-2 mb-1">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="badge ${ev.done ? 'badge-green' : workCatBadgeClass(ev.category)} !text-[10.5px] !py-0.5 !px-1.5">${ev.done ? '완료' : esc(ev.category || '업무')}</span>
+                  <span class="text-[11.5px] font-bold text-[#354A5F] tabular-nums">${ev.allDay ? '종일' : `${esc(ev.startTime || '')}${ev.endTime ? ' ~ ' + esc(ev.endTime) : ''}`}</span>
+                </div>
+                <span class="text-[11px] font-bold text-[#0064D9] shrink-0">상세 ›</span>
+              </div>
+              <div class="text-[14px] font-extrabold text-[#191F28] ${ev.done ? 'line-through text-[#6B7684]' : ''}">${esc(ev.title)}</div>
+              ${ev.content ? `<div class="text-[12.5px] text-[#556B82] mt-1 line-clamp-2 whitespace-pre-line">${esc(ev.content)}</div>` : ''}
+            </div>
+          </div>
+        `;
+
+        const renderCalTodoCard = (it) => `
+          <div class="rounded-xl border ${it.done ? 'border-[#CFE5D8] bg-[#F6FBF8] opacity-75' : 'border-[#F3DFC8] bg-[#FFFBF5] hover:border-[#E7B67E]'} p-3 flex items-start gap-2.5 cursor-pointer transition" data-edit-work-item="${esc(it.id)}">
+            <button type="button" data-toggle-work-item="${esc(it.id)}" data-next-done="${it.done ? '0' : '1'}" class="chk-btn mt-0.5 ${it.done ? 'is-checked' : ''}" aria-label="할일 완료 토글">
+              ${it.done ? '<i data-lucide="check" class="w-3.5 h-3.5"></i>' : ''}
+            </button>
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center justify-between gap-2 mb-1">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="badge ${it.done ? 'badge-green' : 'badge-amber'} !text-[10.5px] !py-0.5 !px-1.5">${it.done ? '완료' : '할일'}</span>
+                  ${it.dueTime ? `<span class="text-[11.5px] font-bold text-[#7A4B11] tabular-nums">${esc(it.dueTime)}</span>` : ''}
+                </div>
+                <span class="text-[11px] font-bold text-[#E76500] shrink-0">상세 ›</span>
+              </div>
+              <div class="text-[14px] font-extrabold text-[#191F28] ${it.done ? 'line-through text-[#6B7684]' : ''}">${esc(it.title)}</div>
+              ${it.content ? `<div class="text-[12.5px] text-[#556B82] mt-1 line-clamp-2 whitespace-pre-line">${esc(it.content)}</div>` : ''}
+            </div>
+          </div>
+        `;
 
         innerHtml = `
           <div class="card p-3.5 space-y-3">
-            <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
               <div class="flex items-center gap-1.5">
                 <button id="btnCalPrev" type="button" class="w-8 h-8 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#354A5F] flex items-center justify-center"><i data-lucide="chevron-left" class="w-4 h-4"></i></button>
                 <div class="text-[15px] font-extrabold text-[#191F28] tabular-nums min-w-[78px] text-center">${esc(ui.calMonth)}</div>
                 <button id="btnCalNext" type="button" class="w-8 h-8 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#354A5F] flex items-center justify-center"><i data-lucide="chevron-right" class="w-4 h-4"></i></button>
                 <button id="btnCalToday" type="button" class="h-8 px-2.5 rounded-lg bg-white border border-[#C6D1DC] text-[12px] font-bold text-[#354A5F] hover:bg-[#F1F5F9]">오늘</button>
               </div>
-              <button id="btnAddWorkEvent" type="button" class="btn-primary h-8 px-3 text-[12.5px] flex items-center gap-1">
-                <i data-lucide="plus" class="w-3.5 h-3.5"></i><span>일정 추가</span>
-              </button>
+              <div class="flex items-center gap-2 text-[11.5px] font-bold text-[#556B82]">
+                <span class="inline-flex items-center gap-1"><span class="cal-dot-blue"></span>일정 ${monthEvCount}</span>
+                <span class="inline-flex items-center gap-1"><span class="cal-dot-orange"></span>할일 ${monthTodoCount}</span>
+              </div>
             </div>
-            <div class="text-[11.5px] text-[#6B7684] font-semibold">이번 달 등록 일정 <span class="text-[#0064D9] font-extrabold">${monthEvCount}건</span> · 날짜를 눌러 상세 확인/등록</div>
             <div class="grid grid-cols-7 gap-1 text-center text-[11px] font-bold text-[#6B7684] pb-1 border-b border-gray-100">
               <div class="text-[#D20A0A]">일</div><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div class="text-[#0064D9]">토</div>
             </div>
             <div class="grid grid-cols-7 gap-1">
               ${cells.map((c) => {
-                const cnt = (eventsByDate[c.ds] || []).length;
+                const evCnt = (eventsByDate[c.ds] || []).length;
+                const tdCnt = (todosByDate[c.ds] || []).length;
                 const cls = [
                   'cal-cell',
                   c.isOther ? 'is-other' : '',
@@ -1860,7 +2043,8 @@
                   <button type="button" class="${cls}" data-cal-date="${c.ds}">
                     <span class="tabular-nums leading-none">${c.dayNum}</span>
                     <div class="cal-dot-row">
-                      ${cnt > 0 ? `<span class="cal-badge">${cnt}</span>` : ''}
+                      ${evCnt > 0 ? `<span class="cal-dot-blue" title="일정 ${evCnt}건"></span>` : ''}
+                      ${tdCnt > 0 ? `<span class="cal-dot-orange" title="할일 ${tdCnt}건"></span>` : ''}
                     </div>
                   </button>
                 `;
@@ -1869,88 +2053,193 @@
           </div>
 
           <div class="card p-4 space-y-2.5">
-            <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
               <div class="text-[14.5px] font-extrabold text-[#191F28] tabular-nums">
                 ${esc(ui.calSelectedDate)} (${weekdayKo(ui.calSelectedDate)})
-                <span class="text-[12px] font-bold text-[#6B7684] ml-1">${selEvents.length}건</span>
+                <span class="text-[12px] font-bold text-[#6B7684] ml-1">${selEvents.length + selTodos.length}건</span>
               </div>
-              <button id="btnAddWorkEventDay" type="button" class="text-[12px] font-bold text-[#0064D9] bg-[#EBF5FF] px-2.5 py-1 rounded-lg">+ 이 날짜에 추가</button>
+              <div class="flex items-center gap-1.5">
+                <button id="btnAddWorkEventDay" type="button" class="btn-primary h-8 px-2.5 text-[12px] flex items-center gap-1">
+                  <i data-lucide="plus" class="w-3.5 h-3.5"></i><span>일정 추가</span>
+                </button>
+                <button id="btnAddTodoDay" type="button" class="h-8 px-2.5 rounded-[10px] bg-[#FFF4E5] border border-[#F3C892] text-[#B85000] font-bold text-[12px] flex items-center gap-1 hover:bg-[#FFE8C7]">
+                  <i data-lucide="plus" class="w-3.5 h-3.5"></i><span>할일 추가</span>
+                </button>
+              </div>
             </div>
-            ${selEvents.length === 0 ? `
-              <div class="py-6 text-center text-[13px] text-[#8B95A1]">등록된 일정이 없습니다</div>
-            ` : selEvents.map((ev) => `
-              <div class="rounded-xl border border-[#DCE3EA] bg-[#F8FAFC] hover:border-[#B4CBE4] p-3 cursor-pointer transition" data-edit-work-event="${esc(ev.id)}">
-                <div class="flex items-center justify-between gap-2 mb-1">
-                  <div class="flex items-center gap-1.5 flex-wrap">
-                    <span class="badge ${workCatBadgeClass(ev.category)} !text-[10.5px] !py-0.5 !px-1.5">${esc(ev.category || '업무')}</span>
-                    <span class="text-[11.5px] font-bold text-[#354A5F] tabular-nums">${ev.allDay ? '종일' : `${esc(ev.startTime || '')}${ev.endTime ? ' ~ ' + esc(ev.endTime) : ''}`}</span>
-                  </div>
-                  <span class="text-[11px] font-bold text-[#0064D9]">상세 ›</span>
-                </div>
-                <div class="text-[14px] font-extrabold text-[#191F28]">${esc(ev.title)}</div>
-                ${ev.content ? `<div class="text-[12.5px] text-[#556B82] mt-1 line-clamp-2 whitespace-pre-line">${esc(ev.content)}</div>` : ''}
+            ${(selEvents.length + selTodos.length) === 0 ? `
+              <div class="py-6 text-center text-[13px] text-[#8B95A1]">이 날짜에 등록된 일정·할일이 없습니다</div>
+            ` : `
+              <div class="space-y-2">
+                ${selEvents.map(renderCalEventCard).join('')}
+                ${selTodos.map(renderCalTodoCard).join('')}
               </div>
-            `).join('')}
+            `}
           </div>
+
+          ${undatedTodos.length > 0 ? `
+            <div class="card p-4 space-y-2.5">
+              <div class="text-[13px] font-extrabold text-[#556B82]">날짜 미지정 할일 <span class="text-[#E76500]">${undatedTodos.length}건</span></div>
+              <div class="space-y-2">${sortDayTodos(undatedTodos).map(renderCalTodoCard).join('')}</div>
+            </div>
+          ` : ''}
         `;
       } else {
-        const allItems = state.workItems;
-        const cntAll = allItems.length;
-        const cntTodo = allItems.filter((x) => x.type === 'todo' && !x.done).length;
-        const cntMemo = allItems.filter((x) => x.type === 'memo').length;
-        const cntDone = allItems.filter((x) => x.done).length;
+        const sortMemos = (list) => [...list].sort((a, b) => {
+          const da = getItemDate(a);
+          const db = getItemDate(b);
+          if (da !== db) return db.localeCompare(da);
+          const ad = isMemoEffectiveDone(a);
+          const bd = isMemoEffectiveDone(b);
+          if (ad !== bd) return ad ? 1 : -1;
+          return String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''));
+        });
 
-        const filtered = allItems
-          .filter((x) => {
-            if (ui.workItemFilter === 'todo') return x.type === 'todo' && !x.done;
-            if (ui.workItemFilter === 'memo') return x.type === 'memo';
-            if (ui.workItemFilter === 'done') return x.done;
-            return true;
-          })
-          .sort((a, b) => {
-            if (a.done !== b.done) return a.done ? 1 : -1;
-            return String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''));
-          });
+        const renderMemoCard = (it, isCarryover = false) => {
+          const mDate = getItemDate(it);
+          const mmdd = mDate && /^\d{4}-(\d{2}-\d{2})$/.test(mDate) ? mDate.slice(5) : mDate;
+          const stats = getMemoCheckStats(it.content);
+          const effDone = stats.hasChecklist ? stats.allChecked : Boolean(it.done);
+          return `
+            <div class="memo-card ${effDone ? 'is-done' : (isCarryover ? 'is-carryover' : '')}" data-edit-work-item="${esc(it.id)}">
+              <div class="memo-card-head flex items-start gap-2.5 cursor-pointer">
+                ${stats.hasChecklist ? `
+                  <div class="w-7 h-7 rounded-lg ${effDone ? 'bg-[#E6F4EC] text-[#107E3E]' : 'bg-[#FFF4E5] text-[#E76500]'} flex items-center justify-center shrink-0 mt-0.5"><i data-lucide="list-checks" class="w-4 h-4"></i></div>
+                ` : `
+                  <button type="button" data-toggle-work-item="${esc(it.id)}" data-next-done="${effDone ? '0' : '1'}" class="chk-btn mt-0.5 ${effDone ? 'is-checked' : ''}" aria-label="메모 완료 토글">
+                    ${effDone ? '<i data-lucide="check" class="w-3.5 h-3.5"></i>' : ''}
+                  </button>
+                `}
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center justify-between gap-2 mb-0.5 flex-wrap">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      ${isCarryover
+                        ? `<span class="badge badge-amber !text-[10px] !py-0.5 !px-1.5">${esc(mmdd)} → 이월</span>`
+                        : `<span class="badge ${effDone ? 'badge-green' : 'badge-amber'} !text-[10px] !py-0.5 !px-1.5">${effDone ? '완료' : '작성중'}</span>`
+                      }
+                      ${!isCarryover && mDate ? `<span class="text-[11px] font-bold text-[#6B7684] tabular-nums">${esc(mDate)} (${weekdayKo(mDate)})</span>` : ''}
+                      ${stats.hasChecklist ? `<span class="text-[11px] font-extrabold ${effDone ? 'text-[#107E3E]' : 'text-[#0064D9]'} tabular-nums">${stats.checked}/${stats.total}</span>` : ''}
+                    </div>
+                    <span class="text-[11px] font-bold text-[#0064D9] shrink-0">편집 ›</span>
+                  </div>
+                  <div class="text-[14.5px] font-extrabold text-[#191F28] ${effDone ? 'line-through text-[#6B7684]' : ''}">${esc(it.title)}</div>
+                </div>
+              </div>
+              ${it.content ? `
+                <div class="px-3.5 py-2.5 space-y-1">
+                  ${stats.lines.map((ln) => {
+                    if (ln.isCheck) {
+                      return `
+                        <div class="memo-check-row" data-memo-check-line="1">
+                          <button type="button" data-toggle-memo-line="${esc(it.id)}" data-line-idx="${ln.idx}" class="chk-btn chk-btn-sm mt-0.5 ${ln.checked ? 'is-checked' : ''}" aria-label="체크 항목 토글">
+                            ${ln.checked ? '<i data-lucide="check" class="w-3 h-3"></i>' : ''}
+                          </button>
+                          <span class="text-[13px] leading-snug ${ln.checked ? 'line-through text-[#8B95A1]' : 'text-[#1D2D3E] font-medium'} flex-1">${esc(ln.text)}</span>
+                        </div>
+                      `;
+                    }
+                    if (!ln.text.trim()) return '<div class="h-1"></div>';
+                    return `<div class="text-[13px] leading-relaxed text-[#354A5F] px-1.5 whitespace-pre-wrap">${esc(ln.text)}</div>`;
+                  }).join('')}
+                </div>
+              ` : ''}
+            </div>
+          `;
+        };
+
+        const sameDateMemos = ui.memoViewAll ? allMemos : allMemos.filter((m) => getItemDate(m) === ui.memoDate);
+        const carryoverMemos = (!ui.memoViewAll)
+          ? sortMemos(allMemos.filter((m) => {
+              const md = getItemDate(m);
+              return md && md < ui.memoDate && !isMemoEffectiveDone(m);
+            }))
+          : [];
+        const showCarry = !ui.memoViewAll && ui.memoIncludeCarryover;
+        const visibleCarry = (showCarry && ui.memoFilter !== 'done') ? carryoverMemos : [];
+
+        const sameActiveCnt = sameDateMemos.filter((m) => !isMemoEffectiveDone(m)).length;
+        const sameDoneCnt = sameDateMemos.filter((m) => isMemoEffectiveDone(m)).length;
+        const cntAll = sameDateMemos.length + (showCarry ? carryoverMemos.length : 0);
+        const cntActive = sameActiveCnt + (showCarry ? carryoverMemos.length : 0);
+        const cntDone = sameDoneCnt;
+
+        const filteredSame = sortMemos(sameDateMemos.filter((m) => {
+          const effDone = isMemoEffectiveDone(m);
+          if (ui.memoFilter === 'active') return !effDone;
+          if (ui.memoFilter === 'done') return effDone;
+          return true;
+        }));
 
         innerHtml = `
-          <div class="flex items-center justify-between gap-2 flex-wrap">
-            <div class="chip-scroll-row !pb-0">
-              ${[['all', '전체', cntAll], ['todo', '할일', cntTodo], ['memo', '메모', cntMemo], ['done', '완료', cntDone]].map(([k, l, n]) =>
-                `<button type="button" data-work-filter="${k}" class="chip ${ui.workItemFilter === k ? 'active' : ''} !text-[12px] !py-1.5 !px-3">${l} <span class="opacity-75 font-bold">${n}</span></button>`
-              ).join('')}
+          <div class="card p-3 space-y-2.5">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <div class="flex items-center gap-1.5 flex-1 min-w-0">
+                <button id="btnMemoPrev" type="button" class="w-8 h-8 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#354A5F] flex items-center justify-center shrink-0" aria-label="이전 날짜"><i data-lucide="chevron-left" class="w-4 h-4"></i></button>
+                <button id="btnMemoDateDisplay" type="button" class="h-8 px-2.5 rounded-lg bg-[#F8FAFC] border border-[#DCE3EA] text-[13.5px] font-extrabold text-[#191F28] tabular-nums flex-1 min-w-0 truncate" title="클릭 시 오늘 날짜로 이동">
+                  ${ui.memoViewAll ? '전체 날짜 메모' : `${esc(ui.memoDate)} (${weekdayKo(ui.memoDate)})`}
+                </button>
+                <button id="btnMemoNext" type="button" class="w-8 h-8 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#354A5F] flex items-center justify-center shrink-0" aria-label="다음 날짜"><i data-lucide="chevron-right" class="w-4 h-4"></i></button>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button id="btnMemoToday" type="button" class="h-8 px-2.5 rounded-lg border text-[12px] font-bold ${!ui.memoViewAll && ui.memoDate === TODAY ? 'bg-[#EBF5FF] border-[#B4CBE4] text-[#0064D9]' : 'bg-white border-[#C6D1DC] text-[#354A5F]'}">오늘</button>
+                <button id="btnMemoAll" type="button" class="h-8 px-2.5 rounded-lg border text-[12px] font-bold ${ui.memoViewAll ? 'bg-[#0064D9] border-[#0064D9] text-white' : 'bg-white border-[#C6D1DC] text-[#354A5F]'}">전체</button>
+              </div>
             </div>
-            <div class="flex items-center gap-1.5 shrink-0">
-              <button id="btnAddTodo" type="button" class="btn-primary h-8 px-3 text-[12px] flex items-center gap-1"><i data-lucide="check-square" class="w-3.5 h-3.5"></i><span>할일 추가</span></button>
-              <button id="btnAddMemo" type="button" class="h-8 px-3 rounded-[10px] bg-white border border-[#C6D1DC] text-[#1D2D3E] font-bold text-[12px] flex items-center gap-1 hover:bg-[#F1F5F9]"><i data-lucide="sticky-note" class="w-3.5 h-3.5"></i><span>메모 추가</span></button>
+            <div class="flex items-center justify-between gap-2 flex-wrap pt-1 border-t border-gray-100">
+              <div class="chip-scroll-row !pb-0">
+                ${[['all', '전체', cntAll], ['active', '작성중', cntActive], ['done', '완료', cntDone]].map(([k, l, n]) =>
+                  `<button type="button" data-memo-filter="${k}" class="chip ${ui.memoFilter === k ? 'active' : ''} !text-[12px] !py-1.5 !px-3">${l} <span class="opacity-75 font-bold">${n}</span></button>`
+                ).join('')}
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                ${!ui.memoViewAll ? `
+                  <button id="btnMemoCarryToggle" type="button" class="h-8 px-2.5 rounded-lg border text-[11.5px] font-bold transition ${ui.memoIncludeCarryover ? 'bg-[#FFF4E5] border-[#F3C892] text-[#B85000]' : 'bg-white border-[#C6D1DC] text-[#6B7684]'}">
+                    이월 ${ui.memoIncludeCarryover ? 'ON' : 'OFF'}${carryoverMemos.length > 0 ? ` (${carryoverMemos.length})` : ''}
+                  </button>
+                ` : ''}
+                <button id="btnAddMemo" type="button" class="btn-primary h-8 px-3 text-[12px] flex items-center gap-1">
+                  <i data-lucide="plus" class="w-3.5 h-3.5"></i><span>새 메모</span>
+                </button>
+              </div>
             </div>
           </div>
 
-          <div class="space-y-2.5">
-            ${filtered.length === 0 ? `
-              <div class="card p-8 text-center text-[13.5px] text-[#8B95A1]">${!state.connected ? '시트 연결 후 할일·메모가 표시됩니다' : '등록된 항목이 없습니다'}</div>
-            ` : filtered.map((it) => {
-              const isMemo = it.type === 'memo';
-              const dateMeta = isMemo ? (it.updatedAt ? String(it.updatedAt).slice(0, 10) : '') : (it.dueDate ? `${it.dueDate}${it.dueTime ? ' ' + it.dueTime : ''}` : '');
-              return `
-                <div class="card card-press p-3.5 flex items-start gap-3 ${it.done ? 'opacity-70' : ''}" data-edit-work-item="${esc(it.id)}">
-                  ${isMemo ? `
-                    <div class="w-8 h-8 rounded-lg bg-[#FFF4E5] text-[#E76500] flex items-center justify-center shrink-0 mt-0.5"><i data-lucide="sticky-note" class="w-4 h-4"></i></div>
-                  ` : `
-                    <button type="button" data-toggle-work-item="${esc(it.id)}" data-next-done="${it.done ? '0' : '1'}" class="w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 mt-0.5 transition ${it.done ? 'bg-[#0064D9] border-[#0064D9] text-white' : 'bg-white border-[#94A3B8] hover:border-[#0064D9]'}" aria-label="완료 토글">
-                      ${it.done ? '<i data-lucide="check" class="w-3.5 h-3.5"></i>' : ''}
-                    </button>
-                  `}
-                  <div class="min-w-0 flex-1">
-                    <div class="flex items-center flex-wrap gap-1.5 mb-0.5">
-                      <span class="badge ${isMemo ? 'badge-amber' : (it.done ? 'badge-green' : 'badge-blue')} !text-[10px] !py-0.5 !px-1.5">${isMemo ? '메모' : (it.done ? '완료' : '할일')}</span>
-                      ${dateMeta ? `<span class="text-[11px] font-semibold text-[#6B7684] tabular-nums">${isMemo ? '작성 ' : '기한 '}${esc(dateMeta)}</span>` : ''}
-                    </div>
-                    <div class="text-[14.5px] font-extrabold text-[#191F28] ${it.done ? 'line-through text-[#6B7684]' : ''}">${esc(it.title)}</div>
-                    ${it.content ? `<div class="text-[12.5px] text-[#556B82] mt-1 whitespace-pre-line line-clamp-2">${esc(it.content)}</div>` : ''}
-                  </div>
+          ${visibleCarry.length > 0 ? `
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between px-1">
+                <div class="flex items-center gap-1.5 text-[12.5px] font-extrabold text-[#B85000]">
+                  <i data-lucide="corner-down-right" class="w-3.5 h-3.5"></i>
+                  <span>이월 (미완료)</span>
+                  <span class="badge badge-amber !text-[10.5px] !py-0.5 !px-1.5">${visibleCarry.length}건</span>
                 </div>
-              `;
-            }).join('')}
+                <span class="text-[11px] font-semibold text-[#6B7684]">체크 완료 시 자동 해제</span>
+              </div>
+              <div class="space-y-2.5">
+                ${visibleCarry.map((it) => renderMemoCard(it, true)).join('')}
+              </div>
+            </div>
+          ` : ''}
+
+          <div class="space-y-2.5">
+            ${(!ui.memoViewAll && visibleCarry.length > 0) ? `
+              <div class="flex items-center gap-1.5 px-1 pt-1 text-[12.5px] font-extrabold text-[#354A5F]">
+                <span>${esc(ui.memoDate)} (${weekdayKo(ui.memoDate)}) 메모</span>
+                <span class="text-[#6B7684] font-bold">${filteredSame.length}건</span>
+              </div>
+            ` : ''}
+            ${filteredSame.length === 0 ? `
+              ${visibleCarry.length === 0 ? `
+                <div class="card p-8 text-center space-y-2">
+                  <div class="text-[13.5px] font-bold text-[#6B7684]">${!state.connected ? '시트 연결 후 메모가 표시됩니다' : (ui.memoViewAll ? '등록된 메모가 없습니다' : `${ui.memoDate}에 작성된 메모가 없습니다`)}</div>
+                  ${state.connected ? `<button id="btnAddMemoEmpty" type="button" class="inline-flex items-center gap-1 text-[12.5px] font-bold text-[#0064D9] bg-[#EBF5FF] px-3 py-1.5 rounded-lg">+ 이 날짜에 메모 쓰기</button>` : ''}
+                </div>
+              ` : `
+                <div class="card p-5 text-center space-y-2">
+                  <div class="text-[12.5px] font-semibold text-[#6B7684]">이 날짜에 새로 작성된 메모는 없습니다</div>
+                  <button id="btnAddMemoEmpty" type="button" class="inline-flex items-center gap-1 text-[12px] font-bold text-[#0064D9] bg-[#EBF5FF] px-2.5 py-1 rounded-lg">+ 이 날짜에 메모 쓰기</button>
+                </div>
+              `}
+            ` : filteredSame.map((it) => renderMemoCard(it, false)).join('')}
           </div>
         `;
       }
@@ -1959,8 +2248,8 @@
         <div class="space-y-3">
           ${renderSetupBanner()}
           <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#E8EDF3] border border-[#D9E0E6]">
-            <button type="button" data-schedule-sub="calendar" class="py-2 rounded-lg text-[13.5px] font-bold transition ${isCal ? 'bg-white text-[#0064D9] shadow-sm' : 'text-[#556B82]'}">캘린더</button>
-            <button type="button" data-schedule-sub="items" class="py-2 rounded-lg text-[13.5px] font-bold transition ${!isCal ? 'bg-white text-[#0064D9] shadow-sm' : 'text-[#556B82]'}">할일·메모 (${todoActiveCnt + memoCnt})</button>
+            <button type="button" data-schedule-sub="calendar" class="py-2 rounded-lg text-[13.5px] font-bold transition ${isCal ? 'bg-white text-[#0064D9] shadow-sm' : 'text-[#556B82]'}">캘린더 (${calActiveCnt})</button>
+            <button type="button" data-schedule-sub="memo" class="py-2 rounded-lg text-[13.5px] font-bold transition ${!isCal ? 'bg-white text-[#0064D9] shadow-sm' : 'text-[#556B82]'}">메모 (${memoActiveCnt})</button>
           </div>
           ${innerHtml}
         </div>
@@ -1969,7 +2258,7 @@
 
     function openWorkEventModal(ev, defaultDate) {
       const isEdit = Boolean(ev && ev.id);
-      const d = isEdit ? { ...ev } : { id: '', date: defaultDate || ui.calSelectedDate || TODAY, allDay: true, startTime: '09:00', endTime: '10:00', title: '', content: '', category: '업무' };
+      const d = isEdit ? { ...ev } : { id: '', date: defaultDate || ui.calSelectedDate || TODAY, allDay: true, startTime: '09:00', endTime: '10:00', title: '', content: '', category: '업무', done: false };
       document.getElementById('workEventTitle').textContent = isEdit ? '일정 상세·수정' : '새 일정 등록';
       document.getElementById('workEventBody').innerHTML = `
         <div class="space-y-3">
@@ -1982,10 +2271,16 @@
               </select>
             </div>
           </div>
-          <label class="flex items-center gap-2 text-[13px] font-bold text-[#191F28] !mb-0 cursor-pointer">
-            <input id="weAllDay" type="checkbox" class="w-4 h-4 accent-[#0064D9]" ${d.allDay ? 'checked' : ''} />
-            <span>종일 일정</span>
-          </label>
+          <div class="flex items-center gap-4 flex-wrap">
+            <label class="flex items-center gap-2 text-[13px] font-bold text-[#191F28] !mb-0 cursor-pointer">
+              <input id="weAllDay" type="checkbox" class="w-4 h-4 accent-[#0064D9]" ${d.allDay ? 'checked' : ''} />
+              <span>종일 일정</span>
+            </label>
+            <label class="flex items-center gap-2 text-[13px] font-bold text-[#107E3E] !mb-0 cursor-pointer">
+              <input id="weDone" type="checkbox" class="w-4 h-4 accent-[#107E3E]" ${d.done ? 'checked' : ''} />
+              <span>완료 처리</span>
+            </label>
+          </div>
           <div id="weTimeWrap" class="grid grid-cols-2 gap-2.5 ${d.allDay ? 'hidden' : ''}">
             <div><label class="field-label">시작시간</label><input id="weStart" type="time" class="field-input" value="${esc(d.startTime || '09:00')}" /></div>
             <div><label class="field-label">종료시간</label><input id="weEnd" type="time" class="field-input" value="${esc(d.endTime || '10:00')}" /></div>
@@ -2019,7 +2314,8 @@
             endTime: allDay ? '' : document.getElementById('weEnd').value,
             title,
             content: document.getElementById('weContent').value.trim(),
-            category: document.getElementById('weCat').value
+            category: document.getElementById('weCat').value,
+            done: document.getElementById('weDone').checked
           }
         });
         btn.disabled = false;
@@ -2047,43 +2343,66 @@
       openSheet('workEventSheet');
     }
 
-    function openWorkItemModal(item, defaultType = 'todo') {
+    function openWorkItemModal(item, defaultType = 'todo', defaultDate = '') {
       const isEdit = Boolean(item && item.id);
-      const d = isEdit ? { ...item } : { id: '', type: defaultType, title: '', content: '', dueDate: '', dueTime: '', done: false };
+      const fallbackDate = defaultType === 'memo'
+        ? (defaultDate || (ui.memoViewAll ? TODAY : ui.memoDate))
+        : (defaultDate || ui.calSelectedDate || TODAY);
+      const d = isEdit
+        ? { ...item, date: getItemDate(item) }
+        : { id: '', type: defaultType, title: '', content: '', date: fallbackDate, dueDate: fallbackDate, dueTime: '', done: false };
       let curType = d.type === 'memo' ? 'memo' : 'todo';
 
       function renderItemModal() {
         document.getElementById('workItemTitle').textContent = isEdit
-          ? (curType === 'memo' ? '메모 상세·수정' : '할일 수정')
-          : (curType === 'memo' ? '새 메모 추가' : '새 할일 추가');
+          ? (curType === 'memo' ? '메모 상세·수정' : '할일 상세·수정')
+          : (curType === 'memo' ? '새 메모 작성' : '새 할일 추가');
         document.getElementById('workItemBody').innerHTML = `
           <div class="space-y-3">
             <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#F1F5F9] border border-[#E2E8F0]">
               <button type="button" data-wi-type="todo" class="py-1.5 rounded-lg text-[13px] font-bold ${curType === 'todo' ? 'bg-white text-[#0064D9] shadow-sm' : 'text-[#556B82]'}">할일</button>
               <button type="button" data-wi-type="memo" class="py-1.5 rounded-lg text-[13px] font-bold ${curType === 'memo' ? 'bg-white text-[#0064D9] shadow-sm' : 'text-[#556B82]'}">메모</button>
             </div>
-            <div><label class="field-label">제목</label><input id="wiTitle" class="field-input font-bold" value="${esc(d.title)}" placeholder="${curType === 'memo' ? '메모 제목' : '예: 금성빠우 단가표 확인'}" /></div>
-            ${curType === 'todo' ? `
-              <div class="grid grid-cols-2 gap-2.5">
-                <div><label class="field-label">기한 날짜 (선택)</label><input id="wiDueDate" type="date" class="field-input" value="${esc(d.dueDate || '')}" /></div>
-                <div><label class="field-label">시간 (선택)</label><input id="wiDueTime" type="time" class="field-input" value="${esc(d.dueTime || '')}" /></div>
+            <div class="grid ${curType === 'todo' ? 'grid-cols-2' : 'grid-cols-1'} gap-2.5">
+              <div><label class="field-label">${curType === 'memo' ? '메모 날짜' : '할일 날짜'}</label><input id="wiDate" type="date" class="field-input" value="${esc(d.date || '')}" /></div>
+              ${curType === 'todo' ? `<div><label class="field-label">시간 (선택)</label><input id="wiDueTime" type="time" class="field-input" value="${esc(d.dueTime || '')}" /></div>` : ''}
+            </div>
+            <div><label class="field-label">제목</label><input id="wiTitle" class="field-input font-bold" value="${esc(d.title)}" placeholder="${curType === 'memo' ? '예: 연말 재고실사 체크리스트' : '예: 금성빠우 단가표 확인'}" /></div>
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-1">
+                <label class="field-label !mb-0">${curType === 'memo' ? '내용 (체크리스트 혼합 가능)' : '내용'}</label>
+                ${curType === 'memo' ? `<button id="btnWiAddCheck" type="button" class="text-[11.5px] font-bold text-[#0064D9] bg-[#EBF5FF] px-2.5 py-1 rounded-lg hover:bg-[#DCEEFF]">+ 체크 항목</button>` : ''}
               </div>
-              <label class="flex items-center gap-2 text-[13px] font-bold text-[#191F28] !mb-0 cursor-pointer">
-                <input id="wiDone" type="checkbox" class="w-4 h-4 accent-[#0064D9]" ${d.done ? 'checked' : ''} />
-                <span>완료 처리</span>
-              </label>
-            ` : ''}
-            <div><label class="field-label">내용</label><textarea id="wiContent" rows="5" class="field-input" placeholder="자세한 내용 입력">${esc(d.content)}</textarea></div>
+              <textarea id="wiContent" rows="${curType === 'memo' ? '7' : '4'}" class="field-input font-medium leading-relaxed" placeholder="${curType === 'memo' ? '자유 메모를 쓰거나 - [ ] 체크 항목을 입력하세요' : '자세한 내용 입력'}">${esc(d.content)}</textarea>
+              ${curType === 'memo' ? `<div class="text-[11px] text-[#6B7684] mt-1"><code>- [ ] 항목</code> 형식으로 쓰면 카드에서 줄별 체크박스로 바로 체크됩니다. 모든 항목 체크 시 자동 완료됩니다.</div>` : ''}
+            </div>
+            <label class="flex items-center gap-2 text-[13px] font-bold text-[#107E3E] !mb-0 cursor-pointer">
+              <input id="wiDone" type="checkbox" class="w-4 h-4 accent-[#107E3E]" ${d.done ? 'checked' : ''} />
+              <span>완료 처리</span>
+            </label>
           </div>
         `;
         document.getElementById('workItemFooter').innerHTML = isEdit
           ? `<div class="grid grid-cols-3 gap-2"><button id="btnWiDel" type="button" class="py-3 rounded-xl bg-[#FFECEF] text-[#D20A0A] font-bold text-[14px]">삭제</button><button id="btnWiSave" type="button" class="col-span-2 btn-primary py-3 text-[14.5px]">저장하기</button></div>`
           : `<button id="btnWiSave" type="button" class="w-full btn-primary py-3.5 text-[15px]">저장하기</button>`;
 
+        const bAddCheck = document.getElementById('btnWiAddCheck');
+        if (bAddCheck) {
+          bAddCheck.addEventListener('click', () => {
+            const ta = document.getElementById('wiContent');
+            if (!ta) return;
+            const cur = ta.value;
+            const prefix = cur.length > 0 && !cur.endsWith('\n') ? '\n' : '';
+            ta.value = cur + prefix + '- [ ] ';
+            ta.focus();
+            ta.setSelectionRange(ta.value.length, ta.value.length);
+          });
+        }
+
         document.querySelectorAll('[data-wi-type]').forEach((b) => b.addEventListener('click', () => {
           d.title = document.getElementById('wiTitle').value;
           d.content = document.getElementById('wiContent').value;
-          const dd = document.getElementById('wiDueDate'); if (dd) d.dueDate = dd.value;
+          const dd = document.getElementById('wiDate'); if (dd) d.date = dd.value;
           const dt = document.getElementById('wiDueTime'); if (dt) d.dueTime = dt.value;
           const dn = document.getElementById('wiDone'); if (dn) d.done = dn.checked;
           curType = b.dataset.wiType;
@@ -2093,25 +2412,39 @@
         document.getElementById('btnWiSave').addEventListener('click', async () => {
           const title = document.getElementById('wiTitle').value.trim();
           if (!title) { showToast('제목을 입력해 주세요', true); return; }
-          const btn = document.getElementById('btnWiSave');
-          btn.disabled = true;
-          const dd = document.getElementById('wiDueDate');
+          const dd = document.getElementById('wiDate');
           const dt = document.getElementById('wiDueTime');
           const dn = document.getElementById('wiDone');
+          const rawContent = document.getElementById('wiContent').value.trim();
+          const dateVal = dd ? dd.value.trim() : '';
+          let doneVal = dn ? dn.checked : false;
+          if (curType === 'memo') {
+            const st = getMemoCheckStats(rawContent);
+            if (st.hasChecklist) doneVal = st.allChecked;
+          }
+          const btn = document.getElementById('btnWiSave');
+          btn.disabled = true;
           const res = await apiPost({
             action: 'save_work_item',
             data: {
               id: d.id,
               type: curType,
               title,
-              content: document.getElementById('wiContent').value.trim(),
-              dueDate: curType === 'todo' && dd ? dd.value : '',
+              content: rawContent,
+              date: dateVal,
+              dueDate: dateVal,
               dueTime: curType === 'todo' && dt ? dt.value : '',
-              done: curType === 'todo' && dn ? dn.checked : false
+              done: doneVal
             }
           });
           btn.disabled = false;
           if (res && res.ok) {
+            if (curType === 'memo' && dateVal) {
+              ui.memoDate = dateVal;
+            } else if (curType === 'todo' && dateVal) {
+              ui.calSelectedDate = dateVal;
+              ui.calMonth = dateVal.slice(0, 7);
+            }
             closeSheet('workItemSheet');
             showToast(isEdit ? '수정되었습니다' : (curType === 'memo' ? '메모가 저장되었습니다' : '할일이 등록되었습니다'));
             await apiGet();
@@ -2151,29 +2484,97 @@
         ui.calMonth = ui.calSelectedDate.slice(0, 7);
         render();
       }));
-      const bAddEv = document.getElementById('btnAddWorkEvent');
-      if (bAddEv) bAddEv.addEventListener('click', () => openWorkEventModal(null, ui.calSelectedDate));
       const bAddEvDay = document.getElementById('btnAddWorkEventDay');
       if (bAddEvDay) bAddEvDay.addEventListener('click', () => openWorkEventModal(null, ui.calSelectedDate));
+      const bAddTodoDay = document.getElementById('btnAddTodoDay');
+      if (bAddTodoDay) bAddTodoDay.addEventListener('click', () => openWorkItemModal(null, 'todo', ui.calSelectedDate));
+
+      document.querySelectorAll('[data-toggle-work-event]').forEach((b) => b.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const id = b.dataset.toggleWorkEvent;
+        const nextDone = b.dataset.nextDone === '1';
+        const target = state.workEvents.find((x) => x.id === id);
+        if (target) target.done = nextDone;
+        render();
+        const res = await apiPost({ action: 'toggle_work_event', id, done: nextDone });
+        if (res && res.ok) {
+          showToast(nextDone ? '일정 완료 처리되었습니다' : '미완료로 변경되었습니다');
+          await apiGet();
+        } else {
+          await apiGet();
+        }
+      }));
       document.querySelectorAll('[data-edit-work-event]').forEach((el) => el.addEventListener('click', () => {
         const ev = state.workEvents.find((x) => x.id === el.dataset.editWorkEvent);
         if (ev) openWorkEventModal(ev);
       }));
-      document.querySelectorAll('[data-work-filter]').forEach((b) => b.addEventListener('click', () => {
-        ui.workItemFilter = b.dataset.workFilter;
+
+      // 메모 날짜 바 & 필터
+      const bMemoPrev = document.getElementById('btnMemoPrev');
+      if (bMemoPrev) bMemoPrev.addEventListener('click', () => { ui.memoViewAll = false; ui.memoDate = shiftDate(ui.memoDate, -1); render(); });
+      const bMemoNext = document.getElementById('btnMemoNext');
+      if (bMemoNext) bMemoNext.addEventListener('click', () => { ui.memoViewAll = false; ui.memoDate = shiftDate(ui.memoDate, 1); render(); });
+      const bMemoDisp = document.getElementById('btnMemoDateDisplay');
+      if (bMemoDisp) bMemoDisp.addEventListener('click', () => { ui.memoViewAll = false; ui.memoDate = TODAY; render(); });
+      const bMemoToday = document.getElementById('btnMemoToday');
+      if (bMemoToday) bMemoToday.addEventListener('click', () => { ui.memoViewAll = false; ui.memoDate = TODAY; render(); });
+      const bMemoAll = document.getElementById('btnMemoAll');
+      if (bMemoAll) bMemoAll.addEventListener('click', () => { ui.memoViewAll = !ui.memoViewAll; render(); });
+      const bMemoCarry = document.getElementById('btnMemoCarryToggle');
+      if (bMemoCarry) bMemoCarry.addEventListener('click', () => { ui.memoIncludeCarryover = !ui.memoIncludeCarryover; render(); });
+      document.querySelectorAll('[data-memo-filter]').forEach((b) => b.addEventListener('click', () => {
+        ui.memoFilter = b.dataset.memoFilter;
         render();
       }));
-      const bAddTodo = document.getElementById('btnAddTodo');
-      if (bAddTodo) bAddTodo.addEventListener('click', () => openWorkItemModal(null, 'todo'));
       const bAddMemo = document.getElementById('btnAddMemo');
-      if (bAddMemo) bAddMemo.addEventListener('click', () => openWorkItemModal(null, 'memo'));
+      if (bAddMemo) bAddMemo.addEventListener('click', () => openWorkItemModal(null, 'memo', ui.memoViewAll ? TODAY : ui.memoDate));
+      const bAddMemoEmpty = document.getElementById('btnAddMemoEmpty');
+      if (bAddMemoEmpty) bAddMemoEmpty.addEventListener('click', () => openWorkItemModal(null, 'memo', ui.memoViewAll ? TODAY : ui.memoDate));
+
+      // 메모 줄별 체크리스트 토글
+      document.querySelectorAll('[data-toggle-memo-line]').forEach((b) => b.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const id = b.dataset.toggleMemoLine;
+        const lineIdx = Number(b.dataset.lineIdx);
+        const it = state.workItems.find((x) => x.id === id);
+        if (!it) return;
+        const next = toggleMemoCheckLine(it.content, lineIdx);
+        it.content = next.content;
+        it.done = next.done;
+        render();
+        const res = await apiPost({
+          action: 'save_work_item',
+          data: {
+            id: it.id,
+            type: 'memo',
+            title: it.title,
+            content: next.content,
+            date: getItemDate(it),
+            dueDate: getItemDate(it),
+            dueTime: '',
+            done: next.done
+          }
+        });
+        if (res && res.ok) {
+          showToast(next.done ? '모든 항목 완료!' : '체크 상태가 저장되었습니다');
+          await apiGet();
+        } else {
+          await apiGet();
+        }
+      }));
+
       document.querySelectorAll('[data-toggle-work-item]').forEach((b) => b.addEventListener('click', async (e) => {
         e.stopPropagation();
         const id = b.dataset.toggleWorkItem;
         const nextDone = b.dataset.nextDone === '1';
+        const target = state.workItems.find((x) => x.id === id);
+        if (target) target.done = nextDone;
+        render();
         const res = await apiPost({ action: 'toggle_work_item', id, done: nextDone });
         if (res && res.ok) {
           showToast(nextDone ? '완료 처리되었습니다' : '미완료로 변경되었습니다');
+          await apiGet();
+        } else {
           await apiGet();
         }
       }));
