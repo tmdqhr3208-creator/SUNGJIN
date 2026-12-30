@@ -670,6 +670,7 @@
       selectedMonth: CURRENT_MONTH,
       orderSubTab: 'mold',
       orderFilter: 'all',
+      orderSearch: '',
       inoutSubTab: 'in',
       outEcountFilter: 'all',
       inoutSearch: '',
@@ -1162,6 +1163,117 @@
       return (state.orders[subTab] || []).filter((o) => matchMonth(o.date)).map((order) => ({ order, catKey: subTab }));
     }
 
+    function getFilteredOrderEntries(baseEntriesOverride) {
+      const baseEntries = baseEntriesOverride || getOrderEntriesForSubTab(ui.orderSubTab);
+      const oq = String(ui.orderSearch || '').trim().toLowerCase();
+      return baseEntries
+        .filter(({ order: o, catKey }) => {
+          if (ui.orderFilter === 'pending' && o.completedDate) return false;
+          if (ui.orderFilter === 'overdue' && !isOverdue(o)) return false;
+          if (ui.orderFilter === 'billing' && !needsBilling(o)) return false;
+          if (ui.orderFilter === 'done' && !o.completedDate) return false;
+          if (oq) {
+            const catLabel = ORDER_CAT_MAP[catKey] ? ORDER_CAT_MAP[catKey].label : '';
+            const hay = [o.item, o.vendor, catLabel, o.note, o.date, o.expectedDate, o.completedDate]
+              .map((v) => String(v || '').toLowerCase())
+              .join(' ');
+            if (!hay.includes(oq)) return false;
+          }
+          return true;
+        })
+        .sort((a, b) => (b.order.date || '').localeCompare(a.order.date || ''));
+    }
+
+    function renderOrderResultsHtml(itemsOverride) {
+      const items = itemsOverride || getFilteredOrderEntries();
+      const hasSearch = Boolean(String(ui.orderSearch || '').trim());
+      if (items.length === 0) {
+        return `
+          <div class="card p-8 text-center">
+            <div class="text-[14px] font-bold text-[#4E5968]">${hasSearch ? `'${esc(ui.orderSearch.trim())}' 검색 결과가 없습니다` : `${monthLabelText()} 등록 내역이 없습니다`}</div>
+            <div class="text-[12px] text-[#8B95A1] mt-1">${hasSearch ? '검색어를 지우거나 상단 월·거래처·상태 필터를 확인해 보세요' : '우측 하단 등록 버튼으로 첫 내역을 추가해 보세요'}</div>
+          </div>
+        `;
+      }
+      return items.map(({ order: o, catKey }) => {
+        const isMold = catKey === 'mold';
+        const overdue = isOverdue(o);
+        const billing = needsBilling(o);
+        const lineAmt = (Number(o.qty) || 0) * (Number(o.unitPrice) || 0);
+        const totalAmt = orderSupplyAmount(o);
+        return `
+          <div class="card card-press p-4" data-edit-type="${catKey}" data-edit-row="${o.row}">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center flex-wrap gap-1.5 mb-1.5">
+                  <span class="text-[11.5px] font-semibold text-[#8B95A1] tabular-nums">${esc(o.date)}</span>
+                  <span class="badge badge-gray !text-[10.5px] !py-0.5 !px-1.5">${esc(o.vendor || ORDER_CAT_MAP[catKey].label)}</span>
+                  ${o.completedDate ? `<span class="badge badge-green !text-[10.5px] !py-0.5 !px-1.5">입고완료</span>` : overdue ? `<span class="badge badge-red !text-[10.5px] !py-0.5 !px-1.5">입고지연</span>` : `<span class="badge badge-blue !text-[10.5px] !py-0.5 !px-1.5">미입고</span>`}
+                  ${o.heatTreat ? `<span class="badge badge-purple !text-[10.5px] !py-0.5 !px-1.5">열처리</span>` : ''}
+                  ${billing ? `<span class="badge badge-amber !text-[10.5px] !py-0.5 !px-1.5">청구필요</span>` : ''}
+                  <span class="badge ${o.vatType === '포함' ? 'badge-blue' : 'badge-gray'} !text-[10px] !py-0.5 !px-1.5">${o.vatType === '포함' ? 'VAT 포함' : 'VAT 별도'}</span>
+                </div>
+                <h3 class="text-[15px] font-extrabold text-[#191F28] leading-snug">${esc(o.item)}</h3>
+              </div>
+              <button class="text-[12px] font-bold text-[#3182F6] bg-[#E8F3FF] px-2.5 py-1 rounded-lg shrink-0" data-edit-type="${catKey}" data-edit-row="${o.row}">수정</button>
+            </div>
+            <div class="mt-3 bg-[#F9FAFB] rounded-xl p-2.5 text-[12.5px] tabular-nums space-y-1">
+              <div class="flex items-center justify-between">
+                <span class="text-[#6B7684]">수량 ${fmt(o.qty)} × 단가 ${fmt(o.unitPrice)}원</span>
+                <span class="font-bold text-[#191F28]">${won(lineAmt)}</span>
+              </div>
+              ${Number(o.shippingFee) > 0 ? `
+                <div class="flex items-center justify-between text-[12px]">
+                  <span class="text-[#6B7684]">택배비</span>
+                  <span class="font-semibold text-[#4E5968]">+ ${won(o.shippingFee)}</span>
+                </div>
+              ` : ''}
+              ${isMold ? `
+                <div class="flex items-center justify-between text-[12px]">
+                  <span class="text-[#6B7684]">재료비</span>
+                  <span class="font-semibold text-[#4E5968]">+ ${won(o.materialCost || 0)}</span>
+                </div>
+                <div class="pt-1 border-t border-gray-200/70 flex items-center justify-between">
+                  <span class="text-[#4E5968] font-semibold">공급가 소계</span>
+                  <span class="font-extrabold text-[#3182F6]">${won(totalAmt)}</span>
+                </div>
+              ` : ''}
+            </div>
+            <div class="mt-2.5 flex items-center justify-between text-[12px]">
+              <div class="text-[#6B7684] tabular-nums">
+                ${o.completedDate ? `입고완료일 <span class="font-bold text-[#00A862]">${esc(o.completedDate)}</span>` : `입고예정일 <span class="font-bold ${overdue ? 'text-[#F04452]' : 'text-[#191F28]'}">${esc(o.expectedDate || '미정')}</span>`}
+              </div>
+              ${o.note ? `<span class="text-[#8B95A1] truncate max-w-[165px]">${esc(o.note)}</span>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function bindOrderResultEvents(root) {
+      if (!root) return;
+      root.querySelectorAll('[data-edit-row]').forEach((el) => el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const t = el.dataset.editType;
+        const row = Number(el.dataset.editRow);
+        const src = isOrderType(t) ? state.orders[t] : (t === 'in' ? state.inbounds : state.outbounds);
+        const item = (src || []).find((x) => x.row === row);
+        if (item) openEditModal(t, item);
+      }));
+    }
+
+    function updateOrderResultsOnly() {
+      const wrap = document.getElementById('orderResultsContainer');
+      if (!wrap) return;
+      const items = getFilteredOrderEntries();
+      wrap.innerHTML = renderOrderResultsHtml(items);
+      bindOrderResultEvents(wrap);
+      const clearBtn = document.getElementById('btnClearOrderSearch');
+      if (clearBtn) clearBtn.classList.toggle('hidden', !ui.orderSearch);
+      updateClosingBar(items);
+      refreshIcons();
+    }
+
     function renderOrders() {
       const cat = ui.orderSubTab;
       const allCount = ORDER_CATEGORIES.reduce((sum, c) => sum + (state.orders[c.key] || []).filter((o) => matchMonth(o.date)).length, 0);
@@ -1173,15 +1285,7 @@
         billing: baseEntries.filter((x) => needsBilling(x.order)).length,
         done: baseEntries.filter((x) => Boolean(x.order.completedDate)).length
       };
-      const items = baseEntries
-        .filter(({ order: o }) => {
-          if (ui.orderFilter === 'pending') return !o.completedDate;
-          if (ui.orderFilter === 'overdue') return isOverdue(o);
-          if (ui.orderFilter === 'billing') return needsBilling(o);
-          if (ui.orderFilter === 'done') return Boolean(o.completedDate);
-          return true;
-        })
-        .sort((a, b) => (b.order.date || '').localeCompare(a.order.date || ''));
+      const items = getFilteredOrderEntries(baseEntries);
 
       return `
         <div class="space-y-3">
@@ -1205,79 +1309,31 @@
             ).join('')}
           </div>
 
-          <div class="space-y-2.5">
-            ${items.length === 0 ? `
-              <div class="card p-8 text-center">
-                <div class="text-[14px] font-bold text-[#4E5968]">${monthLabelText()} 등록 내역이 없습니다</div>
-                <div class="text-[12px] text-[#8B95A1] mt-1">우측 하단 등록 버튼으로 첫 내역을 추가해 보세요</div>
-              </div>
-            ` : items.map(({ order: o, catKey }) => {
-              const isMold = catKey === 'mold';
-              const overdue = isOverdue(o);
-              const billing = needsBilling(o);
-              const lineAmt = (Number(o.qty) || 0) * (Number(o.unitPrice) || 0);
-              const totalAmt = orderSupplyAmount(o);
-              return `
-                <div class="card card-press p-4" data-edit-type="${catKey}" data-edit-row="${o.row}">
-                  <div class="flex items-start justify-between gap-2">
-                    <div class="min-w-0 flex-1">
-                      <div class="flex items-center flex-wrap gap-1.5 mb-1.5">
-                        <span class="text-[11.5px] font-semibold text-[#8B95A1] tabular-nums">${esc(o.date)}</span>
-                        <span class="badge badge-gray !text-[10.5px] !py-0.5 !px-1.5">${esc(o.vendor || ORDER_CAT_MAP[catKey].label)}</span>
-                        ${o.completedDate ? `<span class="badge badge-green !text-[10.5px] !py-0.5 !px-1.5">입고완료</span>` : overdue ? `<span class="badge badge-red !text-[10.5px] !py-0.5 !px-1.5">입고지연</span>` : `<span class="badge badge-blue !text-[10.5px] !py-0.5 !px-1.5">미입고</span>`}
-                        ${o.heatTreat ? `<span class="badge badge-purple !text-[10.5px] !py-0.5 !px-1.5">열처리</span>` : ''}
-                        ${billing ? `<span class="badge badge-amber !text-[10.5px] !py-0.5 !px-1.5">청구필요</span>` : ''}
-                        <span class="badge ${o.vatType === '포함' ? 'badge-blue' : 'badge-gray'} !text-[10px] !py-0.5 !px-1.5">${o.vatType === '포함' ? 'VAT 포함' : 'VAT 별도'}</span>
-                      </div>
-                      <h3 class="text-[15px] font-extrabold text-[#191F28] leading-snug">${esc(o.item)}</h3>
-                    </div>
-                    <button class="text-[12px] font-bold text-[#3182F6] bg-[#E8F3FF] px-2.5 py-1 rounded-lg shrink-0" data-edit-type="${catKey}" data-edit-row="${o.row}">수정</button>
-                  </div>
-                  <div class="mt-3 bg-[#F9FAFB] rounded-xl p-2.5 text-[12.5px] tabular-nums space-y-1">
-                    <div class="flex items-center justify-between">
-                      <span class="text-[#6B7684]">수량 ${fmt(o.qty)} × 단가 ${fmt(o.unitPrice)}원</span>
-                      <span class="font-bold text-[#191F28]">${won(lineAmt)}</span>
-                    </div>
-                    ${Number(o.shippingFee) > 0 ? `
-                      <div class="flex items-center justify-between text-[12px]">
-                        <span class="text-[#6B7684]">택배비</span>
-                        <span class="font-semibold text-[#CBD5E1]">+ ${won(o.shippingFee)}</span>
-                      </div>
-                    ` : ''}
-                    ${isMold ? `
-                      <div class="flex items-center justify-between text-[12px]">
-                        <span class="text-[#6B7684]">재료비</span>
-                        <span class="font-semibold text-[#4E5968]">+ ${won(o.materialCost || 0)}</span>
-                      </div>
-                      <div class="pt-1 border-t border-gray-200/70 flex items-center justify-between">
-                        <span class="text-[#4E5968] font-semibold">공급가 소계</span>
-                        <span class="font-extrabold text-[#3182F6]">${won(totalAmt)}</span>
-                      </div>
-                    ` : ''}
-                  </div>
-                  <div class="mt-2.5 flex items-center justify-between text-[12px]">
-                    <div class="text-[#6B7684] tabular-nums">
-                      ${o.completedDate ? `입고완료일 <span class="font-bold text-[#00A862]">${esc(o.completedDate)}</span>` : `입고예정일 <span class="font-bold ${overdue ? 'text-[#F04452]' : 'text-[#191F28]'}">${esc(o.expectedDate || '미정')}</span>`}
-                    </div>
-                    ${o.note ? `<span class="text-[#8B95A1] truncate max-w-[165px]">${esc(o.note)}</span>` : ''}
-                  </div>
-                </div>
-              `;
-            }).join('')}
+          <div class="relative">
+            <i data-lucide="search" class="w-4 h-4 text-[#8B95A1] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input id="orderSearchInput" type="search" value="${esc(ui.orderSearch)}" placeholder="품목명, 거래처, 비고, 날짜 검색..." class="w-full bg-white border border-gray-200 rounded-2xl pl-10 pr-9 py-2.5 text-[14px] font-medium outline-none focus:border-[#3182F6]" />
+            <button id="btnClearOrderSearch" type="button" class="${ui.orderSearch ? '' : 'hidden'} absolute right-3 top-1/2 -translate-y-1/2 text-[#8B95A1] hover:text-[#4E5968] p-1" aria-label="검색어 지우기"><i data-lucide="x" class="w-4 h-4"></i></button>
+          </div>
+
+          <div id="orderResultsContainer" class="space-y-2.5">
+            ${renderOrderResultsHtml(items)}
           </div>
         </div>
       `;
     }
 
-    function updateClosingBar() {
+    function updateClosingBar(itemsOverride) {
       const cat = ui.orderSubTab;
-      const list = getOrderEntriesForSubTab(cat).map((x) => x.order);
+      const entries = itemsOverride || getFilteredOrderEntries();
+      const list = entries.map((x) => x.order);
       const acc = list.reduce((a, o) => {
         const t = computeOrderTotals(o);
         a.supply += t.supply; a.vat += t.vat; a.shipping += t.shipping; a.total += t.total;
         return a;
       }, { supply: 0, vat: 0, shipping: 0, total: 0 });
-      document.getElementById('closingLabel').textContent = `${monthLabelText()} ${cat === 'all' ? '전체 거래처' : ORDER_CAT_MAP[cat].label} 마감 합계`;
+      const hasSearch = Boolean(String(ui.orderSearch || '').trim());
+      const filterSuffix = hasSearch ? ' · 검색 반영' : (ui.orderFilter !== 'all' ? ' · 상태 필터' : '');
+      document.getElementById('closingLabel').textContent = `${monthLabelText()} ${cat === 'all' ? '전체 거래처' : ORDER_CAT_MAP[cat].label}${filterSuffix} 합계`;
       document.getElementById('closingCount').textContent = `${list.length}건`;
       document.getElementById('closingSupply').textContent = won(acc.supply);
       document.getElementById('closingVat').textContent = won(acc.vat);
@@ -1693,6 +1749,19 @@
         const item = (src || []).find((x) => x.row === row);
         if (item) openEditModal(t, item);
       }));
+
+      const ordSearchEl = document.getElementById('orderSearchInput');
+      if (ordSearchEl) ordSearchEl.addEventListener('input', (e) => {
+        ui.orderSearch = e.target.value;
+        updateOrderResultsOnly();
+      });
+      const clearOrdBtn = document.getElementById('btnClearOrderSearch');
+      if (clearOrdBtn) clearOrdBtn.addEventListener('click', () => {
+        ui.orderSearch = '';
+        const el = document.getElementById('orderSearchInput');
+        if (el) { el.value = ''; el.focus(); }
+        updateOrderResultsOnly();
+      });
 
       const ioSearchEl = document.getElementById('inoutSearchInput');
       if (ioSearchEl) ioSearchEl.addEventListener('input', (e) => {
