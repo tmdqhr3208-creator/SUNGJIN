@@ -257,37 +257,63 @@
 
     .tabular-nums { font-variant-numeric: tabular-nums; }
     .cal-cell {
-      min-height: 48px;
+      min-height: 92px;
       border-radius: 10px;
       display: flex;
       flex-direction: column;
-      align-items: center;
+      align-items: stretch;
       justify-content: flex-start;
-      padding: 5px 2px 4px;
-      font-size: 12.5px;
+      padding: 4px 2px 3px;
+      font-size: 11px;
       font-weight: 700;
       color: #1D2D3E;
+      background: #FFFFFF;
+      border: 1.5px solid #EEF2F6;
       transition: background 0.14s ease, border-color 0.14s ease;
-      border: 1px solid transparent;
       cursor: pointer;
+      min-width: 0;
+      overflow: hidden;
+      text-align: left;
     }
-    .cal-cell:hover { background: #F1F5F9; }
-    .cal-cell.is-other { color: #94A3B8; font-weight: 500; }
-    .cal-cell.is-sun:not(.is-selected):not(.is-other) { color: #D20A0A; }
-    .cal-cell.is-sat:not(.is-selected):not(.is-other) { color: #0064D9; }
-    .cal-cell.is-today:not(.is-selected) { border-color: #0064D9; background: #F4F9FF; }
-    .cal-cell.is-selected { background: #0064D9; color: #FFFFFF !important; border-color: #0064D9; }
-    .cal-dot-row { display: flex; align-items: center; justify-content: center; gap: 2px; margin-top: 2px; min-height: 12px; }
-    .cal-badge { font-size: 9.5px; font-weight: 800; line-height: 1; padding: 2px 4px; border-radius: 999px; background: #EBF5FF; color: #0064D9; }
-    .cal-cell.is-selected .cal-badge { background: rgba(255,255,255,0.25); color: #FFFFFF; }
+    .cal-cell:hover { background: #F8FAFC; border-color: #CBD5E1; }
+    .cal-cell.is-other { color: #94A3B8; font-weight: 500; background: #FAFBFD; }
+    .cal-cell.is-sun:not(.is-other) .cal-day-num { color: #D20A0A; }
+    .cal-cell.is-sat:not(.is-other) .cal-day-num { color: #0064D9; }
+    .cal-cell.is-today:not(.is-selected) { border-color: #93C5FD; background: #F8FBFF; }
+    .cal-cell.is-selected { border: 2px solid #0064D9; background: #F0F7FF; }
+    .cal-day-num { text-align: center; font-size: 11px; line-height: 1.2; margin-bottom: 2px; }
+    .cal-ev-list { display: flex; flex-direction: column; gap: 2px; width: 100%; min-width: 0; }
+    .cal-ev-chip {
+      display: block;
+      width: 100%;
+      font-size: 8.8px;
+      font-weight: 700;
+      line-height: 1.25;
+      padding: 1px 3px;
+      border-radius: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      background: #E8F2FF;
+      color: #0052B3;
+    }
+    .cal-ev-chip.is-done {
+      background: #F1F5F9;
+      color: #94A3B8;
+      text-decoration: line-through;
+      font-weight: 600;
+    }
+    .cal-ev-more {
+      font-size: 8.5px;
+      font-weight: 800;
+      color: #556B82;
+      text-align: center;
+      line-height: 1.1;
+      margin-top: 1px;
+    }
     .cal-dot-blue { width: 6px; height: 6px; border-radius: 999px; background: #0064D9; display: inline-block; }
     .cal-dot-orange { width: 6px; height: 6px; border-radius: 999px; background: #E76500; display: inline-block; }
     .cal-dot-green { width: 6px; height: 6px; border-radius: 999px; background: #107E3E; display: inline-block; }
-    .cal-cell.is-selected .cal-dot-blue,
-    .cal-cell.is-selected .cal-dot-orange,
-    .cal-cell.is-selected .cal-dot-green { background: #FFFFFF; }
-    .cal-cell.is-selected .cal-dot-orange { opacity: 0.85; }
-    .cal-cell.is-selected .cal-dot-green { opacity: 0.68; }
     .memo-card {
       background: #FFFFFF;
       border: 1px solid #D9E0E6;
@@ -2270,9 +2296,9 @@
           </div>
           <div class="grid grid-cols-7 gap-1">
             ${cells.map((c) => {
-              const evCnt = (eventsByDate[c.ds] || []).length;
-              const tdCnt = (todosByDate[c.ds] || []).length;
-              const mmCnt = (memosByDate[c.ds] || []).length;
+              const dayEvs = sortWorkEvents(eventsByDate[c.ds] || []);
+              const shownEvs = dayEvs.slice(0, 5);
+              const moreCnt = dayEvs.length - shownEvs.length;
               const cls = [
                 'cal-cell',
                 c.isOther ? 'is-other' : '',
@@ -2282,12 +2308,13 @@
               ].filter(Boolean).join(' ');
               return `
                 <button type="button" class="${cls}" data-cal-date="${c.ds}">
-                  <span class="tabular-nums leading-none">${c.dayNum}</span>
-                  <div class="cal-dot-row">
-                    ${evCnt > 0 ? `<span class="cal-dot-blue" title="일정 ${evCnt}건"></span>` : ''}
-                    ${tdCnt > 0 ? `<span class="cal-dot-orange" title="할일 ${tdCnt}건"></span>` : ''}
-                    ${mmCnt > 0 ? `<span class="cal-dot-green" title="메모 ${mmCnt}건"></span>` : ''}
-                  </div>
+                  <div class="cal-day-num tabular-nums">${c.dayNum}</div>
+                  ${shownEvs.length > 0 ? `
+                    <div class="cal-ev-list">
+                      ${shownEvs.map((ev) => `<span class="cal-ev-chip ${ev.done ? 'is-done' : ''}" title="${esc(ev.title || '')}">${esc(ev.title || '(제목없음)')}</span>`).join('')}
+                      ${moreCnt > 0 ? `<span class="cal-ev-more">+${moreCnt}</span>` : ''}
+                    </div>
+                  ` : ''}
                 </button>
               `;
             }).join('')}
