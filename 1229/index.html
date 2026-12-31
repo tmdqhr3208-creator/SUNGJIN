@@ -597,7 +597,7 @@
     </button>
     <button class="nav-tab flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl transition" data-tab="orders">
       <i data-lucide="clipboard-list" class="w-5 h-5"></i>
-      <span class="text-[10.5px] font-semibold">주문</span>
+      <span class="text-[10.5px] font-semibold">부자재</span>
     </button>
     <button class="nav-tab flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl transition" data-tab="inout">
       <i data-lucide="arrow-left-right" class="w-5 h-5"></i>
@@ -802,7 +802,8 @@
     let ui = {
       tab: 'home',
       selectedMonth: CURRENT_MONTH,
-      orderSubTab: 'mold',
+      orderMode: 'received',
+      orderSubTab: 'all',
       orderFilter: 'all',
       orderSearch: '',
       inoutSubTab: 'in',
@@ -1100,25 +1101,26 @@
     function computeKpis() {
       const catStats = ORDER_CATEGORIES.map((c) => {
         const list = state.orders[c.key] || [];
-        const monthly = list.filter((o) => matchMonth(o.date));
-        const acc = monthly.reduce((a, o) => {
+        const receivedMonthly = list.filter((o) => o.completedDate && matchMonth(o.completedDate));
+        const acc = receivedMonthly.reduce((a, o) => {
           const t = computeOrderTotals(o);
           a.supply += t.supply; a.vat += t.vat; a.shipping += t.shipping; a.total += t.total;
           return a;
         }, { supply: 0, vat: 0, shipping: 0, total: 0 });
-        const pendingCount = monthly.filter((o) => !o.completedDate).length;
-        return { ...c, count: monthly.length, pendingCount, supply: acc.supply, vat: acc.vat, shipping: acc.shipping, total: acc.total };
+        const pendingCount = list.filter((o) => !o.completedDate).length;
+        return { ...c, count: receivedMonthly.length, pendingCount, supply: acc.supply, vat: acc.vat, shipping: acc.shipping, total: acc.total };
       });
       const supplySum = catStats.reduce((a, b) => a + b.supply, 0);
       const vatSum = catStats.reduce((a, b) => a + b.vat, 0);
       const shippingSum = catStats.reduce((a, b) => a + b.shipping, 0);
       const totalSum = supplySum + vatSum + shippingSum;
 
-      const allOrders = ORDER_CATEGORIES.flatMap((c) => (state.orders[c.key] || []).filter((o) => matchMonth(o.date)).map((order) => ({ order, catKey: c.key })));
-      const pendingTotal = allOrders.filter((x) => !x.order.completedDate).length;
-      const overdueOrders = allOrders.filter((x) => isOverdue(x.order));
-      const pendingOnlyOrders = allOrders.filter((x) => !x.order.completedDate && !isOverdue(x.order));
-      const billingOrders = allOrders.filter((x) => needsBilling(x.order));
+      const allUnreceived = ORDER_CATEGORIES.flatMap((c) => (state.orders[c.key] || []).filter((o) => !o.completedDate).map((order) => ({ order, catKey: c.key })));
+      const allReceivedMonthly = ORDER_CATEGORIES.flatMap((c) => (state.orders[c.key] || []).filter((o) => o.completedDate && matchMonth(o.completedDate)).map((order) => ({ order, catKey: c.key })));
+      const pendingTotal = allUnreceived.length;
+      const overdueOrders = allUnreceived.filter((x) => isOverdue(x.order));
+      const pendingOnlyOrders = allUnreceived.filter((x) => !isOverdue(x.order));
+      const billingOrders = [...allUnreceived, ...allReceivedMonthly].filter((x) => needsBilling(x.order));
       const pendingEcount = state.outbounds.filter((o) => matchMonth(o.date) && !o.ecountDone);
       const lowStockRows = computeInventoryEnriched().filter((r) => Number(r.endQty) <= 0);
 
@@ -1215,8 +1217,8 @@
           ${renderSetupBanner()}
           <div class="card p-4 bg-gradient-to-br from-[#3182F6] via-[#2574EE] to-[#1B64DA] text-white border-0 shadow-lg shadow-blue-500/25">
             <div class="flex items-center justify-between gap-2">
-              <span class="text-[12.5px] font-semibold text-blue-100">${monthLabelText()} 통합 합계 (총 구매금액)</span>
-              <button data-home-action="go-orders" class="text-[11.5px] font-bold bg-white/15 hover:bg-white/25 px-2.5 py-1 rounded-full transition">주문 전체</button>
+              <span class="text-[12.5px] font-semibold text-blue-100">${monthLabelText()} 통합 합계 (입고일 기준)</span>
+              <button data-home-action="go-orders" class="text-[11.5px] font-bold bg-white/15 hover:bg-white/25 px-2.5 py-1 rounded-full transition">부자재 전체</button>
             </div>
             <div class="text-[30px] font-extrabold tracking-tight mt-1 tabular-nums leading-tight">${won(kpi.totalSum)}</div>
             <div class="text-[11.5px] text-blue-100/95 mt-1 tabular-nums font-medium">
@@ -1261,7 +1263,7 @@
 
           <div class="grid grid-cols-3 gap-2.5">
             <button data-home-action="go-pending-orders" class="card card-press p-3 text-left">
-              <div class="text-[11.5px] font-semibold text-[#6B7684]">미입고 주문</div>
+              <div class="text-[11.5px] font-semibold text-[#6B7684]">미입고 발주</div>
               <div class="text-[22px] font-extrabold text-[#191F28] mt-1 tabular-nums">${kpi.pendingTotal}<span class="text-[12px] font-bold text-[#6B7684] ml-0.5">건</span></div>
               <div class="text-[10.5px] text-[#8B95A1] mt-1 font-medium">전체 거래처 합산</div>
             </button>
@@ -1309,13 +1311,18 @@
       `;
     }
 
-    function getOrderEntriesForSubTab(subTab) {
+    function getOrderEntriesForSubTab(subTab, modeOverride) {
+      const mode = modeOverride || ui.orderMode || 'received';
+      const matchMode = (o) => {
+        if (mode === 'ordered') return !o.completedDate;
+        return Boolean(o.completedDate) && matchMonth(o.completedDate);
+      };
       if (subTab === 'all') {
         return ORDER_CATEGORIES.flatMap((c) =>
-          (state.orders[c.key] || []).filter((o) => matchMonth(o.date)).map((order) => ({ order, catKey: c.key }))
+          (state.orders[c.key] || []).filter(matchMode).map((order) => ({ order, catKey: c.key }))
         );
       }
-      return (state.orders[subTab] || []).filter((o) => matchMonth(o.date)).map((order) => ({ order, catKey: subTab }));
+      return (state.orders[subTab] || []).filter(matchMode).map((order) => ({ order, catKey: subTab }));
     }
 
     function getFilteredOrderEntries(baseEntriesOverride) {
@@ -1323,10 +1330,12 @@
       const oq = String(ui.orderSearch || '').trim().toLowerCase();
       return baseEntries
         .filter(({ order: o, catKey }) => {
-          if (ui.orderFilter === 'pending' && o.completedDate) return false;
-          if (ui.orderFilter === 'overdue' && !isOverdue(o)) return false;
-          if (ui.orderFilter === 'billing' && !needsBilling(o)) return false;
-          if (ui.orderFilter === 'done' && !o.completedDate) return false;
+          if (ui.orderMode === 'ordered') {
+            if (ui.orderFilter === 'overdue' && !isOverdue(o)) return false;
+            if (ui.orderFilter === 'billing' && !needsBilling(o)) return false;
+          } else {
+            if (ui.orderFilter === 'billing' && !needsBilling(o)) return false;
+          }
           if (oq) {
             const catLabel = ORDER_CAT_MAP[catKey] ? ORDER_CAT_MAP[catKey].label : '';
             const hay = [o.item, o.vendor, catLabel, o.note, o.date, o.expectedDate, o.completedDate]
@@ -1336,17 +1345,23 @@
           }
           return true;
         })
-        .sort((a, b) => (b.order.date || '').localeCompare(a.order.date || ''));
+        .sort((a, b) => {
+          if (ui.orderMode === 'received') {
+            return (b.order.completedDate || b.order.date || '').localeCompare(a.order.completedDate || a.order.date || '');
+          }
+          return (b.order.date || '').localeCompare(a.order.date || '');
+        });
     }
 
     function renderOrderResultsHtml(itemsOverride) {
       const items = itemsOverride || getFilteredOrderEntries();
       const hasSearch = Boolean(String(ui.orderSearch || '').trim());
+      const isOrdered = ui.orderMode === 'ordered';
       if (items.length === 0) {
         return `
           <div class="card p-8 text-center">
-            <div class="text-[14px] font-bold text-[#4E5968]">${hasSearch ? `'${esc(ui.orderSearch.trim())}' 검색 결과가 없습니다` : `${monthLabelText()} 등록 내역이 없습니다`}</div>
-            <div class="text-[12px] text-[#8B95A1] mt-1">${hasSearch ? '검색어를 지우거나 상단 월·거래처·상태 필터를 확인해 보세요' : '우측 하단 등록 버튼으로 첫 내역을 추가해 보세요'}</div>
+            <div class="text-[14px] font-bold text-[#4E5968]">${hasSearch ? `'${esc(ui.orderSearch.trim())}' 검색 결과가 없습니다` : (isOrdered ? '미입고 발주 내역이 없습니다' : `${monthLabelText()} 입고완료 내역이 없습니다`)}</div>
+            <div class="text-[12px] text-[#8B95A1] mt-1">${hasSearch ? '검색어를 지우거나 거래처·상태 필터를 확인해 보세요' : (isOrdered ? '모든 발주 건이 입고 처리되었습니다' : '발주 탭에서 입고일을 입력하면 이곳에 집계됩니다')}</div>
           </div>
         `;
       }
@@ -1361,7 +1376,6 @@
             <div class="flex items-start justify-between gap-2">
               <div class="min-w-0 flex-1">
                 <div class="flex items-center flex-wrap gap-1.5 mb-1.5">
-                  <span class="text-[11.5px] font-semibold text-[#8B95A1] tabular-nums">${esc(o.date)}</span>
                   <span class="badge badge-gray !text-[10.5px] !py-0.5 !px-1.5">${esc(o.vendor || ORDER_CAT_MAP[catKey].label)}</span>
                   ${o.completedDate ? `<span class="badge badge-green !text-[10.5px] !py-0.5 !px-1.5">입고완료</span>` : overdue ? `<span class="badge badge-red !text-[10.5px] !py-0.5 !px-1.5">입고지연</span>` : `<span class="badge badge-blue !text-[10.5px] !py-0.5 !px-1.5">미입고</span>`}
                   ${o.heatTreat ? `<span class="badge badge-purple !text-[10.5px] !py-0.5 !px-1.5">열처리</span>` : ''}
@@ -1369,8 +1383,11 @@
                   <span class="badge ${o.vatType === '포함' ? 'badge-blue' : 'badge-gray'} !text-[10px] !py-0.5 !px-1.5">${o.vatType === '포함' ? 'VAT 포함' : 'VAT 별도'}</span>
                 </div>
                 <h3 class="text-[15px] font-extrabold text-[#191F28] leading-snug">${esc(o.item)}</h3>
+                <div class="text-[11.5px] font-semibold text-[#556B82] mt-1 tabular-nums">
+                  발주 ${esc(o.date || '-')} · ${o.completedDate ? `<span class="text-[#107E3E] font-bold">입고 ${esc(o.completedDate)}</span>` : `<span class="${overdue ? 'text-[#D20A0A]' : 'text-[#0064D9]'} font-bold">입고 대기</span>`}
+                </div>
               </div>
-              <button class="text-[12px] font-bold text-[#3182F6] bg-[#E8F3FF] px-2.5 py-1 rounded-lg shrink-0" data-edit-type="${catKey}" data-edit-row="${o.row}">수정</button>
+              <button class="text-[12px] font-bold text-[#3182F6] bg-[#E8F3FF] px-2.5 py-1 rounded-lg shrink-0" data-edit-type="${catKey}" data-edit-row="${o.row}">${o.completedDate ? '수정' : '입고입력'}</button>
             </div>
             <div class="mt-3 bg-[#F9FAFB] rounded-xl p-2.5 text-[12.5px] tabular-nums space-y-1">
               <div class="flex items-center justify-between">
@@ -1394,12 +1411,14 @@
                 </div>
               ` : ''}
             </div>
-            <div class="mt-2.5 flex items-center justify-between text-[12px]">
-              <div class="text-[#6B7684] tabular-nums">
-                ${o.completedDate ? `입고완료일 <span class="font-bold text-[#00A862]">${esc(o.completedDate)}</span>` : `입고예정일 <span class="font-bold ${overdue ? 'text-[#F04452]' : 'text-[#191F28]'}">${esc(o.expectedDate || '미정')}</span>`}
+            ${(o.expectedDate && !o.completedDate) || o.note ? `
+              <div class="mt-2.5 flex items-center justify-between text-[12px]">
+                <div class="text-[#6B7684] tabular-nums">
+                  ${!o.completedDate ? `입고예정일 <span class="font-bold ${overdue ? 'text-[#F04452]' : 'text-[#191F28]'}">${esc(o.expectedDate || '미정')}</span>` : ''}
+                </div>
+                ${o.note ? `<span class="text-[#8B95A1] truncate max-w-[180px]">${esc(o.note)}</span>` : ''}
               </div>
-              ${o.note ? `<span class="text-[#8B95A1] truncate max-w-[165px]">${esc(o.note)}</span>` : ''}
-            </div>
+            ` : ''}
           </div>
         `;
       }).join('');
@@ -1430,36 +1449,59 @@
     }
 
     function renderOrders() {
+      const mode = ui.orderMode || 'received';
+      const isOrdered = mode === 'ordered';
       const cat = ui.orderSubTab;
-      const allCount = ORDER_CATEGORIES.reduce((sum, c) => sum + (state.orders[c.key] || []).filter((o) => matchMonth(o.date)).length, 0);
-      const baseEntries = getOrderEntriesForSubTab(cat);
-      const counts = {
-        all: baseEntries.length,
-        pending: baseEntries.filter((x) => !x.order.completedDate).length,
-        overdue: baseEntries.filter((x) => isOverdue(x.order)).length,
-        billing: baseEntries.filter((x) => needsBilling(x.order)).length,
-        done: baseEntries.filter((x) => Boolean(x.order.completedDate)).length
+      const pendingGlobalCount = ORDER_CATEGORIES.reduce((sum, c) => sum + (state.orders[c.key] || []).filter((o) => !o.completedDate).length, 0);
+      const receivedGlobalCount = ORDER_CATEGORIES.reduce((sum, c) => sum + (state.orders[c.key] || []).filter((o) => o.completedDate && matchMonth(o.completedDate)).length, 0);
+      const countByCat = (cKey) => {
+        const list = state.orders[cKey] || [];
+        return isOrdered ? list.filter((o) => !o.completedDate).length : list.filter((o) => o.completedDate && matchMonth(o.completedDate)).length;
       };
+      const baseEntries = getOrderEntriesForSubTab(cat, mode);
+      const filterDefs = isOrdered
+        ? [
+            ['all', '전체', baseEntries.length],
+            ['overdue', '입고지연', baseEntries.filter((x) => isOverdue(x.order)).length],
+            ['billing', '청구필요', baseEntries.filter((x) => needsBilling(x.order)).length]
+          ]
+        : [
+            ['all', '전체', baseEntries.length],
+            ['billing', '청구필요', baseEntries.filter((x) => needsBilling(x.order)).length]
+          ];
       const items = getFilteredOrderEntries(baseEntries);
 
       return `
         <div class="space-y-3">
+          <!-- 발주 | 입고 2버튼 세그먼트 토글 -->
+          <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#E8EDF3] border border-[#D9E0E6]">
+            <button type="button" data-order-mode="ordered" class="py-2 rounded-lg text-[13.5px] font-bold transition ${isOrdered ? 'bg-white text-[#0064D9] shadow-sm' : 'text-[#556B82]'}">발주 (미입고 ${pendingGlobalCount})</button>
+            <button type="button" data-order-mode="received" class="py-2 rounded-lg text-[13.5px] font-bold transition ${!isOrdered ? 'bg-white text-[#107E3E] shadow-sm' : 'text-[#556B82]'}">입고 (${receivedGlobalCount})</button>
+          </div>
+
+          ${isOrdered ? `
+            <div class="rounded-xl border border-[#F3DFC8] bg-[#FFFBF5] px-3.5 py-2.5 flex items-center justify-between gap-2 text-[12px]">
+              <span class="font-bold text-[#B85000]">집계 제외 (입고 후 반영)</span>
+              <span class="text-[#7A4B11] font-medium">카드 눌러 입고일 입력 시 입고 탭으로 이동</span>
+            </div>
+          ` : ''}
+
           <div class="chip-scroll-row">
             <button data-order-sub="all" class="chip chip-blue ${cat === 'all' ? 'active' : ''} flex items-center gap-1.5 !py-2 !px-3.5">
               <span>전체</span>
-              <span class="text-[11.5px] font-extrabold ${cat === 'all' ? 'text-blue-100' : 'text-[#8B95A1]'}">${allCount}</span>
+              <span class="text-[11.5px] font-extrabold ${cat === 'all' ? 'text-blue-100' : 'text-[#8B95A1]'}">${isOrdered ? pendingGlobalCount : receivedGlobalCount}</span>
             </button>
             ${ORDER_CATEGORIES.map((c) => {
               const active = cat === c.key;
               return `<button data-order-sub="${c.key}" class="chip chip-blue ${active ? 'active' : ''} flex items-center gap-1.5 !py-2 !px-3.5">
                 <span>${c.pill}</span>
-                <span class="text-[11.5px] font-extrabold ${active ? 'text-blue-100' : 'text-[#8B95A1]'}">${(state.orders[c.key] || []).filter((o) => matchMonth(o.date)).length}</span>
+                <span class="text-[11.5px] font-extrabold ${active ? 'text-blue-100' : 'text-[#8B95A1]'}">${countByCat(c.key)}</span>
               </button>`;
             }).join('')}
           </div>
 
           <div class="chip-scroll-row">
-            ${[['all','전체',counts.all],['pending','미입고',counts.pending],['overdue','입고지연',counts.overdue],['billing','청구필요',counts.billing],['done','입고완료',counts.done]].map(([k,l,n]) =>
+            ${filterDefs.map(([k,l,n]) =>
               `<button data-order-filter="${k}" class="chip ${ui.orderFilter === k ? 'active' : ''} !text-[12px] !py-1.5 !px-3">${l} <span class="opacity-75 font-bold">${n}</span></button>`
             ).join('')}
           </div>
@@ -1479,8 +1521,19 @@
 
     function updateClosingBar(itemsOverride) {
       const cat = ui.orderSubTab;
+      const isOrdered = ui.orderMode === 'ordered';
       const entries = itemsOverride || getFilteredOrderEntries();
       const list = entries.map((x) => x.order);
+      if (isOrdered) {
+        document.getElementById('closingLabel').textContent = `${cat === 'all' ? '전체 거래처' : ORDER_CAT_MAP[cat].label} 미입고 발주`;
+        document.getElementById('closingCount').textContent = `${list.length}건`;
+        document.getElementById('closingSupply').textContent = '-';
+        document.getElementById('closingVat').textContent = '-';
+        const shipWrap = document.getElementById('closingShipWrap');
+        if (shipWrap) shipWrap.classList.add('hidden');
+        document.getElementById('closingTotal').textContent = '집계 제외';
+        return;
+      }
       const acc = list.reduce((a, o) => {
         const t = computeOrderTotals(o);
         a.supply += t.supply; a.vat += t.vat; a.shipping += t.shipping; a.total += t.total;
@@ -1488,7 +1541,7 @@
       }, { supply: 0, vat: 0, shipping: 0, total: 0 });
       const hasSearch = Boolean(String(ui.orderSearch || '').trim());
       const filterSuffix = hasSearch ? ' · 검색 반영' : (ui.orderFilter !== 'all' ? ' · 상태 필터' : '');
-      document.getElementById('closingLabel').textContent = `${monthLabelText()} ${cat === 'all' ? '전체 거래처' : ORDER_CAT_MAP[cat].label}${filterSuffix} 합계`;
+      document.getElementById('closingLabel').textContent = `${monthLabelText()} ${cat === 'all' ? '전체 거래처' : ORDER_CAT_MAP[cat].label} 입고 합계${filterSuffix}`;
       document.getElementById('closingCount').textContent = `${list.length}건`;
       document.getElementById('closingSupply').textContent = won(acc.supply);
       document.getElementById('closingVat').textContent = won(acc.vat);
@@ -2261,8 +2314,10 @@
             <div class="py-5 text-center text-[13px] text-[#8B95A1]">이 날짜에 등록된 일정·할일이 없습니다</div>
           ` : `
             <div class="space-y-2">
-              ${selEvents.map((ev) => renderScheduleCalEventCard(ev, false)).join('')}
-              ${selTodos.map((td) => renderScheduleTodoCard(td, false)).join('')}
+              ${selEvents.filter((ev) => !ev.done).map((ev) => renderScheduleCalEventCard(ev, false)).join('')}
+              ${selTodos.filter((td) => !td.done).map((td) => renderScheduleTodoCard(td, false)).join('')}
+              ${selEvents.filter((ev) => Boolean(ev.done)).map((ev) => renderScheduleCalEventCard(ev, false)).join('')}
+              ${selTodos.filter((td) => Boolean(td.done)).map((td) => renderScheduleTodoCard(td, false)).join('')}
             </div>
           `}
         </div>
@@ -3042,15 +3097,15 @@
       if (bSet) bSet.addEventListener('click', openSettingsModal);
 
       document.querySelectorAll('[data-jump-cat]').forEach((el) => el.addEventListener('click', () => {
-        ui.tab = 'orders'; ui.orderSubTab = el.dataset.jumpCat; ui.orderFilter = 'all'; render();
+        ui.tab = 'orders'; ui.orderMode = 'received'; ui.orderSubTab = el.dataset.jumpCat; ui.orderFilter = 'all'; render();
       }));
 
       document.querySelectorAll('[data-home-action]').forEach((el) => el.addEventListener('click', () => {
         const a = el.dataset.homeAction;
         if (a === 'ocr') openOcrSheet('mold');
         else if (a === 'manual') openEditModal('mold', null);
-        else if (a === 'go-orders') { ui.tab = 'orders'; ui.orderSubTab = 'all'; ui.orderFilter = 'all'; render(); }
-        else if (a === 'go-pending-orders') { ui.tab = 'orders'; ui.orderSubTab = 'all'; ui.orderFilter = 'pending'; render(); }
+        else if (a === 'go-orders') { ui.tab = 'orders'; ui.orderMode = 'received'; ui.orderSubTab = 'all'; ui.orderFilter = 'all'; render(); }
+        else if (a === 'go-pending-orders') { ui.tab = 'orders'; ui.orderMode = 'ordered'; ui.orderSubTab = 'all'; ui.orderFilter = 'all'; render(); }
         else if (a === 'go-pending-ecount') { ui.tab = 'inout'; ui.inoutSubTab = 'out'; ui.outEcountFilter = 'pending'; render(); }
         else if (a === 'go-low-stock') { ui.tab = 'inventory'; ui.invVendor = '전체'; ui.invSearch = ''; render(); }
       }));
@@ -3063,6 +3118,11 @@
         }
       }));
 
+      document.querySelectorAll('[data-order-mode]').forEach((el) => el.addEventListener('click', () => {
+        ui.orderMode = el.dataset.orderMode;
+        ui.orderFilter = 'all';
+        render();
+      }));
       document.querySelectorAll('[data-order-sub]').forEach((el) => el.addEventListener('click', () => {
         ui.orderSubTab = el.dataset.orderSub; render();
       }));
