@@ -616,26 +616,22 @@
   </button>
 
   <!-- Fixed Bottom Tab Bar (pinned to viewport bottom) -->
-  <nav class="fixed-bottom-nav grid grid-cols-5 gap-0.5">
+  <nav class="fixed-bottom-nav grid grid-cols-4 gap-1">
     <button class="nav-tab flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl transition" data-tab="home">
       <i data-lucide="home" class="w-5 h-5"></i>
-      <span class="text-[10.5px] font-semibold">홈</span>
+      <span class="text-[11px] font-semibold">홈</span>
     </button>
     <button class="nav-tab flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl transition" data-tab="orders">
       <i data-lucide="clipboard-list" class="w-5 h-5"></i>
-      <span class="text-[10.5px] font-semibold">부자재</span>
+      <span class="text-[11px] font-semibold">부자재</span>
     </button>
-    <button class="nav-tab flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl transition" data-tab="inout">
-      <i data-lucide="arrow-left-right" class="w-5 h-5"></i>
-      <span class="text-[10.5px] font-semibold">입출고</span>
-    </button>
-    <button class="nav-tab flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl transition" data-tab="inventory">
+    <button class="nav-tab flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl transition" data-tab="stockhub">
       <i data-lucide="boxes" class="w-5 h-5"></i>
-      <span class="text-[10.5px] font-semibold">재고</span>
+      <span class="text-[11px] font-semibold">재고현황</span>
     </button>
     <button class="nav-tab flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl transition" data-tab="schedule">
       <i data-lucide="calendar-days" class="w-5 h-5"></i>
-      <span class="text-[10.5px] font-semibold">일정</span>
+      <span class="text-[11px] font-semibold">일정</span>
     </button>
   </nav>
 
@@ -835,6 +831,7 @@
       inoutSubTab: 'in',
       outEcountFilter: 'all',
       inoutSearch: '',
+      stockSubTab: 'inventory',
       invVendor: '전체',
       invSearch: '',
       invShowZero: false,
@@ -1182,12 +1179,11 @@
         closingBar.classList.remove('hidden');
         container.innerHTML = renderOrders();
         updateClosingBar();
-      } else if (ui.tab === 'inout') {
+      } else if (ui.tab === 'stockhub' || ui.tab === 'inout' || ui.tab === 'inventory') {
+        if (ui.tab === 'inout') { ui.tab = 'stockhub'; ui.stockSubTab = 'inout'; }
+        else if (ui.tab === 'inventory') { ui.tab = 'stockhub'; ui.stockSubTab = 'inventory'; }
         closingBar.classList.add('hidden');
-        container.innerHTML = renderInOut();
-      } else if (ui.tab === 'inventory') {
-        closingBar.classList.add('hidden');
-        container.innerHTML = renderInventory();
+        container.innerHTML = renderStockHub();
       } else {
         closingBar.classList.add('hidden');
         container.innerHTML = renderSchedule();
@@ -1807,14 +1803,32 @@
       return { enriched, stockedOnly, basePool };
     }
 
+    function jumpToItemInOut(itemName) {
+      ui.tab = 'stockhub';
+      ui.stockSubTab = 'inout';
+      ui.inoutSearch = String(itemName || '').trim();
+      ui.outEcountFilter = 'all';
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function renderStockHub() {
+      const isInOut = ui.stockSubTab === 'inout';
+      return `
+        <div class="space-y-3">
+          <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#E8EDF3] border border-[#D9E0E6]">
+            <button type="button" data-stockhub-sub="inout" class="py-2 rounded-lg text-[13.5px] font-bold transition ${isInOut ? 'bg-white text-[#0064D9] shadow-sm' : 'text-[#556B82]'}">입출고</button>
+            <button type="button" data-stockhub-sub="inventory" class="py-2 rounded-lg text-[13.5px] font-bold transition ${!isInOut ? 'bg-white text-[#0064D9] shadow-sm' : 'text-[#556B82]'}">재고</button>
+          </div>
+          ${isInOut ? renderInOut() : renderInventory()}
+        </div>
+      `;
+    }
+
     function renderInventoryResultsHtml(basePoolOverride) {
-      const basePool = basePoolOverride || getInventoryBasePool().basePool;
+      const enrichedAll = basePoolOverride || getInventoryBasePool().enriched;
       const q = ui.invSearch.trim().toLowerCase();
-      const rows = basePool.filter((r) => {
-        if (ui.invVendor !== '전체' && r.vendor !== ui.invVendor) return false;
-        if (q && !(String(r.vendor || '').toLowerCase().includes(q) || String(r.item || '').toLowerCase().includes(q))) return false;
-        return true;
-      }).sort((a, b) => {
+      const sortRows = (list) => [...list].sort((a, b) => {
         if (a.lastDate !== b.lastDate) {
           if (!a.lastDate) return 1;
           if (!b.lastDate) return -1;
@@ -1828,19 +1842,27 @@
         return String(a.item || '').localeCompare(String(b.item || ''), 'ko');
       });
 
-      if (rows.length === 0) {
-        return `<div class="card p-8 text-center text-[13.5px] text-[#8B95A1]">${!state.connected ? '시트 연결 후 재고가 표시됩니다' : (q || ui.invShowZero) ? '검색 결과가 없습니다' : `${monthLabelText()} 기준 재고 0 초과 품목이 없습니다`}</div>`;
+      const filtered = sortRows(enrichedAll.filter((r) => {
+        if (ui.invVendor !== '전체' && r.vendor !== ui.invVendor) return false;
+        if (q && !(String(r.vendor || '').toLowerCase().includes(q) || String(r.item || '').toLowerCase().includes(q))) return false;
+        return true;
+      }));
+
+      if (filtered.length === 0) {
+        return `<div class="card p-8 text-center text-[13.5px] text-[#8B95A1]">${!state.connected ? '시트 연결 후 재고가 표시됩니다' : q ? '검색 결과가 없습니다' : `${monthLabelText()} 기준 등록된 재고 품목이 없습니다`}</div>`;
       }
-      return rows.map((r) => {
-        const isLow = Number(r.endQty) <= 0;
+
+      const stockedRows = filtered.filter((r) => (Number(r.endQty) || 0) > 0);
+      const zeroOrShortRows = filtered.filter((r) => (Number(r.endQty) || 0) <= 0);
+
+      const renderStockedCard = (r) => {
         const recentLabel = r.lastDate ? `최근 ${r.lastDate.length >= 10 ? r.lastDate.slice(5) : r.lastDate}` : '';
         return `
-          <div class="card card-press p-3.5 ${isLow ? '!border-[#F8B4BA] !bg-[#FFF8F9]' : ''}" data-edit-stock-row="${r.row}">
+          <div class="card card-press p-3.5" data-edit-stock-row="${r.row}">
             <div class="flex items-start justify-between gap-2 mb-2.5">
               <div class="min-w-0 flex-1">
                 <div class="flex items-center flex-wrap gap-1.5 mb-0.5">
                   <span class="badge badge-gray !text-[10.5px] !py-0.5 !px-1.5">${esc(r.vendor)}</span>
-                  ${isLow ? `<span class="badge badge-red !text-[10.5px] !py-0.5 !px-1.5">재고 0 이하</span>` : ''}
                   ${recentLabel ? `<span class="text-[11px] font-semibold text-[#8B95A1] tabular-nums">${esc(recentLabel)}</span>` : ''}
                 </div>
                 <h3 class="text-[14.5px] font-extrabold text-[#191F28] truncate">${esc(r.item)}</h3>
@@ -1850,7 +1872,7 @@
                   <span>${r.isMonthly ? '월말재고' : '현재고'}</span>
                   <span class="text-[#0064D9] font-bold">관리 ›</span>
                 </div>
-                <div class="text-[18px] font-extrabold tabular-nums ${isLow ? 'text-[#F04452]' : 'text-[#191F28]'}">${fmt(r.endQty)}</div>
+                <div class="text-[18px] font-extrabold tabular-nums text-[#191F28]">${fmt(r.endQty)}</div>
               </div>
             </div>
             ${r.isMonthly ? `
@@ -1858,7 +1880,7 @@
                 <div><div class="text-[10px] text-[#8B95A1]">이월</div><div class="font-bold text-[#4E5968]">${fmt(r.carryQty)}</div></div>
                 <div class="border-l border-gray-100"><div class="text-[10px] text-[#8B95A1]">입고</div><div class="font-bold text-[#3182F6]">+${fmt(r.dispIn)}</div></div>
                 <div class="border-l border-gray-100"><div class="text-[10px] text-[#8B95A1]">출고</div><div class="font-bold text-[#F04452]">-${fmt(r.dispOut)}</div></div>
-                <div class="border-l border-gray-100"><div class="text-[10px] text-[#8B95A1]">월말</div><div class="font-extrabold ${isLow ? 'text-[#F04452]' : 'text-[#191F28]'}">${fmt(r.endQty)}</div></div>
+                <div class="border-l border-gray-100"><div class="text-[10px] text-[#8B95A1]">월말</div><div class="font-extrabold text-[#191F28]">${fmt(r.endQty)}</div></div>
               </div>
             ` : `
               <div class="grid grid-cols-3 gap-1.5 bg-white/80 rounded-xl p-2 border border-gray-100 text-center tabular-nums text-[12px]">
@@ -1867,17 +1889,75 @@
                 <div><div class="text-[10.5px] text-[#8B95A1]">총출고</div><div class="font-bold text-[#F04452]">-${fmt(r.dispOut)}</div></div>
               </div>
             `}
+            <div class="mt-2 pt-2 border-t border-gray-100 flex items-center justify-end">
+              <button type="button" data-jump-inout-item="${esc(r.item)}" class="inline-flex items-center gap-0.5 text-[11.5px] font-bold text-[#0064D9] hover:bg-[#EBF5FF] px-2 py-1 rounded-lg transition">입출고 보기 ›</button>
+            </div>
           </div>
         `;
-      }).join('');
+      };
+
+      const renderZeroShortCard = (r) => {
+        const qty = Number(r.endQty) || 0;
+        const isNeg = qty < 0;
+        const recentLabel = r.lastDate ? `최근 ${r.lastDate.length >= 10 ? r.lastDate.slice(5) : r.lastDate}` : '';
+        const qtyBadge = isNeg
+          ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11.5px] font-extrabold tabular-nums border border-[#FCA5A5] bg-[#FEF2F2] text-[#DC2626]">${fmt(qty)}개</span>`
+          : `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11.5px] font-extrabold tabular-nums border border-[#CBD5E1] bg-[#F8FAFC] text-[#475569]">0개</span>`;
+        return `
+          <div class="card card-press p-3.5 ${isNeg ? '!border-[#FECACA] !bg-[#FFFBFB]' : '!border-[#E2E8F0] !bg-[#FAFBFD]'}" data-jump-inout-item="${esc(r.item)}">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center flex-wrap gap-1.5 mb-0.5">
+                  <span class="badge badge-gray !text-[10.5px] !py-0.5 !px-1.5">${esc(r.vendor)}</span>
+                  ${recentLabel ? `<span class="text-[11px] font-semibold text-[#8B95A1] tabular-nums">${esc(recentLabel)}</span>` : ''}
+                </div>
+                <h3 class="text-[14.5px] font-extrabold text-[#191F28] truncate">${esc(r.item)}</h3>
+              </div>
+              <div class="text-right shrink-0 flex flex-col items-end gap-1">
+                ${qtyBadge}
+                <button type="button" data-edit-stock-row="${r.row}" class="text-[11px] font-bold text-[#0064D9] hover:underline">관리 ›</button>
+              </div>
+            </div>
+            <div class="mt-2 pt-2 border-t border-gray-200/60 flex items-center justify-between text-[11.5px] tabular-nums">
+              <span class="text-[#6B7684]">입고 +${fmt(r.dispIn)} · 출고 -${fmt(r.dispOut)}</span>
+              <span class="font-bold text-[#0064D9]">입출고 보기 ›</span>
+            </div>
+          </div>
+        `;
+      };
+
+      let out = '';
+      if (stockedRows.length > 0) {
+        out += `<div class="space-y-2.5">${stockedRows.map(renderStockedCard).join('')}</div>`;
+      } else {
+        out += `<div class="card p-5 text-center text-[13px] text-[#8B95A1]">${monthLabelText()} 기준 보유 재고(1개 이상) 품목이 없습니다</div>`;
+      }
+
+      if (zeroOrShortRows.length > 0) {
+        out += `
+          <div class="pt-3 space-y-2.5">
+            <div class="flex items-center justify-between px-1">
+              <div class="text-[13px] font-extrabold text-[#354A5F]">재고 0 · 부족 <span class="text-[#DC2626] ml-0.5">(${zeroOrShortRows.length})</span></div>
+              <span class="text-[11px] text-[#6B7684] font-medium">카드 누르면 입출고로 이동</span>
+            </div>
+            <div class="space-y-2.5">${zeroOrShortRows.map(renderZeroShortCard).join('')}</div>
+          </div>
+        `;
+      }
+      return out;
     }
 
     function bindInventoryResultEvents(root) {
       if (!root) return;
-      root.querySelectorAll('[data-edit-stock-row]').forEach((el) => el.addEventListener('click', () => {
+      root.querySelectorAll('[data-edit-stock-row]').forEach((el) => el.addEventListener('click', (e) => {
+        e.stopPropagation();
         const rowNum = Number(el.dataset.editStockRow);
         const r = getInventoryBasePool().enriched.find((x) => x.row === rowNum) || state.inventory.find((x) => x.row === rowNum);
         if (r) openStockModal(r, 'base');
+      }));
+      root.querySelectorAll('[data-jump-inout-item]').forEach((el) => el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        jumpToItemInOut(el.dataset.jumpInoutItem);
       }));
     }
 
@@ -1893,7 +1973,7 @@
 
     function renderInventory() {
       const { enriched, stockedOnly, basePool } = getInventoryBasePool();
-      const vendors = ['전체', ...Array.from(new Set(basePool.map((r) => r.vendor).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'ko'))];
+      const vendors = ['전체', ...Array.from(new Set(enriched.map((r) => r.vendor).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'ko'))];
       if (!vendors.includes(ui.invVendor)) ui.invVendor = '전체';
       const zeroCnt = enriched.length - stockedOnly.length;
 
@@ -3133,15 +3213,15 @@
         else if (a === 'manual') openEditModal('mold', null);
         else if (a === 'go-orders') { ui.tab = 'orders'; ui.orderMode = 'received'; ui.orderSubTab = 'all'; ui.orderFilter = 'all'; render(); }
         else if (a === 'go-pending-orders') { ui.tab = 'orders'; ui.orderMode = 'ordered'; ui.orderSubTab = 'all'; ui.orderFilter = 'all'; render(); }
-        else if (a === 'go-pending-ecount') { ui.tab = 'inout'; ui.inoutSubTab = 'out'; ui.outEcountFilter = 'pending'; render(); }
-        else if (a === 'go-low-stock') { ui.tab = 'inventory'; ui.invVendor = '전체'; ui.invSearch = ''; render(); }
+        else if (a === 'go-pending-ecount') { ui.tab = 'stockhub'; ui.stockSubTab = 'inout'; ui.inoutSubTab = 'out'; ui.outEcountFilter = 'pending'; render(); }
+        else if (a === 'go-low-stock') { ui.tab = 'stockhub'; ui.stockSubTab = 'inventory'; ui.invVendor = '전체'; ui.invSearch = ''; render(); }
       }));
 
       document.querySelectorAll('[data-alert-act]').forEach((el) => el.addEventListener('click', () => {
         if (el.dataset.alertAct === 'jump-order') {
           ui.tab = 'orders'; ui.orderSubTab = el.dataset.subtab; ui.orderFilter = el.dataset.filter; render();
         } else {
-          ui.tab = 'inout'; ui.inoutSubTab = 'out'; ui.outEcountFilter = 'pending'; render();
+          ui.tab = 'stockhub'; ui.stockSubTab = 'inout'; ui.inoutSubTab = 'out'; ui.outEcountFilter = 'pending'; render();
         }
       }));
 
@@ -3155,6 +3235,10 @@
       }));
       document.querySelectorAll('[data-order-filter]').forEach((el) => el.addEventListener('click', () => {
         ui.orderFilter = el.dataset.orderFilter; render();
+      }));
+      document.querySelectorAll('[data-stockhub-sub]').forEach((el) => el.addEventListener('click', () => {
+        ui.stockSubTab = el.dataset.stockhubSub;
+        render();
       }));
       document.querySelectorAll('[data-inout-sub]').forEach((el) => el.addEventListener('click', () => {
         ui.inoutSubTab = el.dataset.inoutSub; render();
@@ -3593,7 +3677,7 @@
 
       closeSheet('ocrSheet');
       if (isOrderType(t)) { ui.tab = 'orders'; ui.orderSubTab = t; ui.orderFilter = 'all'; }
-      else { ui.tab = 'inout'; ui.inoutSubTab = t; }
+      else { ui.tab = 'stockhub'; ui.stockSubTab = 'inout'; ui.inoutSubTab = t; }
       showToast(newItemCount > 0 ? `${valid.length}건 저장 · 새 품명 ${newItemCount}건 자동 기억` : `${valid.length}건이 시트에 저장되었어요`);
       await apiGet();
     }
@@ -3853,6 +3937,11 @@
               </div>
             </div>
 
+            <button id="btnStockJumpInOut" type="button" class="w-full py-2.5 rounded-xl bg-[#EBF5FF] border border-[#B4CBE4] text-[#0064D9] font-bold text-[13px] flex items-center justify-center gap-1.5 hover:bg-[#DCEEFF] transition">
+              <i data-lucide="arrow-left-right" class="w-3.5 h-3.5"></i>
+              <span>입출고 내역 보기</span>
+            </button>
+
             <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#F1F5F9] border border-[#E2E8F0]">
               <button type="button" data-stock-mode="base" class="py-2 rounded-lg text-[13px] font-bold transition ${mode === 'base' ? 'bg-white text-[#0064D9] shadow-sm' : 'text-[#556B82] hover:text-[#1D2D3E]'}">기초재고 수정</button>
               <button type="button" data-stock-mode="out" class="py-2 rounded-lg text-[13px] font-bold transition ${mode === 'out' ? 'bg-white text-[#0064D9] shadow-sm' : 'text-[#556B82] hover:text-[#1D2D3E]'}">출고 입력</button>
@@ -3914,6 +4003,8 @@
           ? `<button id="btnStSave" class="w-full btn-primary py-3.5 text-[15px]">기초재고 저장</button>`
           : `<button id="btnStOutSave" class="w-full btn-primary py-3.5 text-[15px]">출고 저장</button>`;
 
+        const bJump = document.getElementById('btnStockJumpInOut');
+        if (bJump) bJump.addEventListener('click', () => { closeSheet('stockSheet'); jumpToItemInOut(row.item); });
         document.querySelectorAll('[data-stock-mode]').forEach((btn) => btn.addEventListener('click', () => {
           mode = btn.dataset.stockMode;
           renderStockSheet();
