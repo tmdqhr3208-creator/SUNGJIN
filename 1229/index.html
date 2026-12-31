@@ -1853,7 +1853,13 @@
       }
 
       const stockedRows = filtered.filter((r) => (Number(r.endQty) || 0) > 0);
-      const zeroOrShortRows = filtered.filter((r) => (Number(r.endQty) || 0) <= 0);
+      const zeroOrShortRows = filtered.filter((r) => {
+        const qty = Number(r.endQty) || 0;
+        if (qty > 0) return false;
+        if (qty < 0) return true;
+        const hasHistory = (Number(r.dispIn) || 0) !== 0 || (Number(r.dispOut) || 0) !== 0;
+        return hasHistory || Boolean(q);
+      });
 
       const renderStockedCard = (r) => {
         const recentLabel = r.lastDate ? `최근 ${r.lastDate.length >= 10 ? r.lastDate.slice(5) : r.lastDate}` : '';
@@ -1996,7 +2002,7 @@
             ${vendors.map((v) => `<button data-inv-vendor="${esc(v)}" class="chip ${ui.invVendor === v ? 'active' : ''}">${esc(v)}</button>`).join('')}
           </div>
           <div id="invResultsContainer" class="space-y-2">
-            ${renderInventoryResultsHtml(basePool)}
+            ${renderInventoryResultsHtml(enriched)}
           </div>
         </div>
       `;
@@ -3316,11 +3322,7 @@
         ui.invVendor = el.dataset.invVendor; render();
       }));
 
-      document.querySelectorAll('[data-edit-stock-row]').forEach((el) => el.addEventListener('click', () => {
-        const rowNum = Number(el.dataset.editStockRow);
-        const r = getInventoryBasePool().enriched.find((x) => x.row === rowNum) || state.inventory.find((x) => x.row === rowNum);
-        if (r) openStockModal(r, 'base');
-      }));
+      bindInventoryResultEvents(document.getElementById('invResultsContainer'));
     }
 
     // =========================================================================
